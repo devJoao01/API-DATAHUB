@@ -164,3 +164,39 @@ Os logs da API e do Uvicorn substituem senhas, tokens e dados pessoais reconheci
 Use `logging.getLogger(__name__)` e evite registrar dados sensíveis. A proteção cobre os padrões configurados; `print()` e novos handlers não são protegidos automaticamente.
 
 Os testes de mascaramento executam pelo serviço `playwright`, localmente e na pipeline.
+
+## Validação de clientes em chunks
+
+`ClientImportService.validate_csv()` lê o CSV por lotes (50 mil registros por padrão)
+e entrega um `ClientValidationReport` por lote:
+
+```python
+from contextlib import closing
+from app.modules.imports import ClientImportService
+
+with closing(ClientImportService().validate_csv(caminho_csv, chunk_size=50_000)) as reports:
+    for report in reports:
+        print(report.total_rows, report.invalid_rows, report.total_issues)
+```
+
+A primeira passagem identifica IDs repetidos e documentos conflitantes no arquivo
+inteiro; a segunda valida os lotes, incluindo todas as ocorrências desses conflitos.
+Mantenha o arquivo inalterado durante o processamento. Os índices são posições dos
+registros a partir de zero, não números físicos de linhas do CSV.
+
+Não acumule os relatórios em uma lista. Linhas e inconsistências ficam restritas ao
+lote atual, mas as chaves globais ainda ocupam memória proporcional aos IDs e
+documentos distintos. Esta etapa só valida: não grava nem aprova dados no banco.
+Persistência em lotes no PostgreSQL será uma etapa posterior.
+
+### Responsabilidades das classes de importação
+
+- `CsvReader`: leitura e fechamento do parser, cabeçalhos e retorno ao início do arquivo.
+- `ClientNormalizer`: prepara colunas de comparação por lote, preservando a origem.
+- `ClientRules`: aplica critérios de validação e retorna máscaras booleanas.
+- `ClientValidationContext`: acumula conflitos entre lotes e libera índices auxiliares ao finalizar.
+- `ClientImportService`: coordena as etapas e monta os relatórios Pydantic.
+
+O serviço aceita um caminho informado pelo chamador ou um stream binário reposicionável,
+como o arquivo de um upload. Não há leitura automática de diretórios. Streams recebidos
+continuam sob responsabilidade do chamador e permanecem abertos após a validação.
