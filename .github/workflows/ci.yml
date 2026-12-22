@@ -1,0 +1,70 @@
+name: CI - API DataHub
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-tests:
+    name: Docker build and Playwright API tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: api-datahub-ci
+      API_PORT: "0"
+      POSTGRES_PORT: "0"
+      POSTGRES_DB: datahub_ci
+      POSTGRES_USER: datahub_ci
+      PGADMIN_DEFAULT_EMAIL: ci@example.com
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate temporary credentials
+        run: |
+          python3 - <<'PY'
+          import os
+          import secrets
+
+          with open(os.environ["GITHUB_ENV"], "a") as environment:
+              for name in ("POSTGRES_PASSWORD", "PGADMIN_DEFAULT_PASSWORD"):
+                  value = secrets.token_hex(24)
+                  print(f"::add-mask::{value}")
+                  environment.write(f"{name}={value}\n")
+          PY
+
+      - name: Validate Docker Compose configuration
+        run: docker compose --profile tests config --quiet
+
+      - name: Build API and test images
+        run: docker compose --profile tests build api playwright
+
+      - name: Check API dependencies
+        run: docker compose run --rm --no-deps api python -m pip check
+
+      - name: Start API and PostgreSQL
+        run: docker compose up -d --wait --wait-timeout 90 api
+
+      - name: Run Playwright API tests
+        run: docker compose --profile tests run --rm --no-deps playwright
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200 api postgres
+
+      - name: Remove CI containers and volumes
+        if: always()
+        run: docker compose --profile tests down --volumes --remove-orphans
