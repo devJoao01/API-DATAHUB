@@ -3,13 +3,13 @@ import logging
 
 import pytest
 
-from app.core.log_redaction import (
+from app.core.logging.log_redaction import (
     MASK,
     RedactingFormatter,
     create_redacting_formatter,
     redact,
 )
-from app.core.logging_config import configure_logging
+from app.core.logging.logging_config import configure_logging
 
 
 @pytest.mark.parametrize(

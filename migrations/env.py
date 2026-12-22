@@ -1,8 +1,8 @@
 from alembic import context
 from sqlalchemy import Connection
 
-from app.core.log_redaction import create_redacting_formatter
-from app.core.logging_config import configure_logging
+from app.core.logging.log_redaction import create_redacting_formatter
+from app.core.logging.logging_config import configure_logging
 from app.database import Base, create_database, get_database_url
 from app.modules.imports.models import Client, ImportExecution
 

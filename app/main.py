@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 
-from app.core.log_redaction import create_redacting_formatter
-from app.core.logging_config import configure_logging
+from app.core.logging.log_redaction import create_redacting_formatter
+from app.core.logging.logging_config import configure_logging
 from app.database import create_database
 from app.modules.health import router as health_router
 
@@ -24,3 +24,4 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="API DATAHUB", lifespan=lifespan)
 app.include_router(health_router)
+
