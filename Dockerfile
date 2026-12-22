@@ -1,4 +1,4 @@
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -20,3 +20,13 @@ USER app
 EXPOSE 8000
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM base AS collector
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends zenity \
+    && rm -rf /var/lib/apt/lists/*
+USER app
+
+FROM base AS api

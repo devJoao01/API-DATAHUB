@@ -1,0 +1,27 @@
+# Optional local collection; no browser, API or database is started.
+services:
+  local-collector:
+    profiles: ["collect"]
+    build:
+      context: .
+      target: collector
+    command: ["python", "-m", "app.modules.automations.commands.collect_local", "--input-dir", "/input"]
+    environment:
+      DISPLAY: ${DISPLAY:?Uma sessão gráfica é necessária}
+      XAUTHORITY: /tmp/collector.xauthority
+      NO_AT_BRIDGE: "1"
+    volumes:
+      - type: bind
+        source: ${CSV_INPUT_DIR:?Informe a pasta local dos CSVs em CSV_INPUT_DIR}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./app:/app/app:ro
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - type: bind
+        source: ${XAUTHORITY:?Informe o arquivo XAUTHORITY da sessão gráfica}
+        target: /tmp/collector.xauthority
+        read_only: true
+        bind:
+          create_host_path: false
