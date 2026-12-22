@@ -8,6 +8,7 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.util.exc import CommandError
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from app.database import create_database
 
@@ -41,8 +42,24 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 assert inspect(connection).has_table("migration_probe", schema=schema)
                 assert MigrationContext.configure(connection).get_current_revision() == revision.revision
 
+                assert inspect(connection).has_table("clients", schema=schema)
+                assert inspect(connection).has_table("import_records", schema=schema)
+                connection.execute(text("""
+                    INSERT INTO import_records
+                        (id, source_name, content_sha256, status, started_at, total_rows)
+                    VALUES (:id, 'example.csv', :digest, 'PROCESSING', now(), 10)
+                """), {"id": uuid4(), "digest": "a" * 64})
+                with pytest.raises(IntegrityError), connection.begin_nested():
+                    connection.execute(text("""
+                        INSERT INTO import_records
+                            (id, source_name, content_sha256, status, started_at, total_rows)
+                        VALUES (:id, 'renamed.csv', :digest, 'PROCESSING', now(), 10)
+                    """), {"id": uuid4(), "digest": "a" * 64})
+
                 command.downgrade(config, "base")
                 assert not inspect(connection).has_table("migration_probe", schema=schema)
+                assert not inspect(connection).has_table("clients", schema=schema)
+                assert not inspect(connection).has_table("import_records", schema=schema)
                 assert MigrationContext.configure(connection).get_current_revision() is None
                 with pytest.raises(CommandError, match="Target database is not up to date"):
                     command.check(config)
