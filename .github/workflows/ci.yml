@@ -53,7 +53,7 @@ jobs:
         run: docker compose --profile tests build api playwright
 
       - name: Run Ruff lint
-        run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests
+        run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations
 
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
@@ -63,6 +63,11 @@ jobs:
 
       - name: Start API and PostgreSQL
         run: docker compose up -d --wait --wait-timeout 90 api
+
+      - name: Validate Alembic migrations
+        run: |
+          docker compose run --rm --no-deps api alembic upgrade head
+          docker compose run --rm --no-deps api alembic check
 
       - name: Run PostgreSQL integration tests
         run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/integration
