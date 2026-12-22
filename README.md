@@ -4,6 +4,25 @@ Plataforma de Gestão e Inteligência de Dados.
 
 Base local de desenvolvimento com FastAPI, PostgreSQL 17 e pgAdmin 4.
 
+## Arquitetura
+
+O projeto segue um monólito modular: uma aplicação FastAPI, organizada por responsabilidade.
+
+```text
+app/
+├── main.py                     # Inicialização e composição dos módulos
+├── core/
+│   └── logging_config.py       # Infraestrutura compartilhada de logs
+└── modules/
+    └── health/
+        ├── __init__.py          # Interface pública do módulo
+        └── routes.py            # Rota /health
+```
+
+Cada módulo concentra suas rotas e regras. A comunicação entre módulos deve usar interfaces públicas, sem acessar diretamente modelos ou repositórios internos de outros módulos. `core/` reúne apenas infraestrutura compartilhada e não depende dos módulos.
+
+Novos módulos e arquivos de serviços, schemas, modelos ou repositórios serão criados quando houver funcionalidades que precisem deles. `main.py` compõe a aplicação e registra os routers.
+
 ## Executar
 
 Pré-requisito: Docker com o plugin Docker Compose.
@@ -86,3 +105,11 @@ A pipeline executa em pushes e pull requests para `master` ou manualmente pela a
 Ela constrói as imagens Docker, verifica as dependências e executa os testes com Playwright usando um banco temporário. O ambiente de testes é removido ao final.
 
 Configuração: `.github/workflows/ci.yml`. Não exige secrets e não faz deploy.
+
+## Mascaramento de logs
+
+Os logs da API e do Uvicorn substituem senhas, tokens e dados pessoais reconhecidos por `***`. As query strings são ocultadas nos logs de acesso.
+
+Use `logging.getLogger(__name__)` e evite registrar dados sensíveis. A proteção cobre os padrões configurados; `print()` e novos handlers não são protegidos automaticamente.
+
+Os testes de mascaramento executam pelo serviço `playwright`, localmente e na pipeline.
