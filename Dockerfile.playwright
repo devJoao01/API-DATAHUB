@@ -11,8 +11,8 @@ RUN apt-get update \
     && groupadd --gid 1000 app \
     && useradd --uid 1000 --gid app --create-home app
 
-COPY requirements-dev.txt ./
-RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
 
 COPY ruff.toml ./
 
