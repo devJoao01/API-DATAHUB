@@ -1,8 +1,6 @@
 from fastapi import FastAPI
 
+from app.modules.health import router as health_router
+
 app = FastAPI(title="API DATAHUB")
-
-
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+app.include_router(health_router)
