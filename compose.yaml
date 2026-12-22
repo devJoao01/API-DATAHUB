@@ -10,7 +10,7 @@ services:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./app:/app/app:ro
-    environment:
+    environment: &database_environment
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
@@ -25,6 +25,20 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  migrations:
+    profiles: ["tools"]
+    build:
+      context: .
+    command: ["alembic", "upgrade", "head"]
+    environment: *database_environment
+    volumes:
+      - ./app:/app/app:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   postgres:
     image: postgres:17-bookworm

@@ -1,0 +1,43 @@
+from alembic import context
+from sqlalchemy import Connection
+
+from app.core.log_redaction import create_redacting_formatter
+from app.core.logging_config import configure_logging
+from app.database import Base, create_database, get_database_url
+
+# Import module models here as they are introduced to populate Base.metadata.
+configure_logging(create_redacting_formatter)
+target_metadata = Base.metadata
+
+
+def run_migrations(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_online() -> None:
+    connection = context.config.attributes.get("connection")
+    if connection is not None:
+        run_migrations(connection)
+        return
+
+    database = create_database()
+    try:
+        with database.engine.connect() as connection:
+            run_migrations(connection)
+    finally:
+        database.close()
+
+
+if context.is_offline_mode():
+    context.configure(
+        url=get_database_url(),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+else:
+    run_migrations_online()

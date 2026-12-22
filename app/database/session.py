@@ -25,7 +25,7 @@ class Database:
         self.engine.dispose()
 
 
-def create_database() -> Database:
+def get_database_url() -> URL:
     names = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD")
     values = {name: os.environ.get(name, "") for name in names}
     missing = [name for name, value in values.items() if not value]
@@ -37,7 +37,7 @@ def create_database() -> Database:
         raise ValueError("DB_PORT must be an integer between 1 and 65535") from None
     if not 1 <= port <= 65535:
         raise ValueError("DB_PORT must be an integer between 1 and 65535")
-    url = URL.create(
+    return URL.create(
         "postgresql+psycopg",
         username=values["DB_USER"],
         password=values["DB_PASSWORD"],
@@ -45,8 +45,11 @@ def create_database() -> Database:
         port=port,
         database=values["DB_NAME"],
     )
+
+
+def create_database() -> Database:
     engine = create_engine(
-        url,
+        get_database_url(),
         pool_pre_ping=True,
         hide_parameters=True,
         connect_args={"connect_timeout": 5},

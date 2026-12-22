@@ -10,3 +10,8 @@ app/**/__pycache__/
 app/**/*.pyc
 tests/**/__pycache__/
 tests/**/*.pyc
+!alembic.ini
+!migrations/
+!migrations/**
+migrations/**/__pycache__/
+migrations/**/*.pyc
