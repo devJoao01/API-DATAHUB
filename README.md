@@ -60,3 +60,21 @@ docker compose down
 ```
 
 `docker compose down` preserva os volumes. A opção `--volumes` remove os dados persistidos. Alterar senhas no `.env` após a primeira inicialização não altera automaticamente as credenciais já gravadas no PostgreSQL ou no pgAdmin.
+
+## Testes de API com Playwright
+
+As dependências de teste ficam em `requirements-dev.txt`, separadas das dependências da API. Os testes ficam em `tests/e2e/` e executam em um container próprio, disponível pelo perfil `tests`.
+
+Com o `.env` configurado, execute:
+
+```bash
+docker compose --profile tests run --build --rm playwright
+```
+
+Esse comando constrói a imagem de testes, inicia a API e o PostgreSQL se necessário, aguarda a API ficar saudável e executa os testes. O pgAdmin não é necessário nessa execução. O container de testes é removido ao terminar; a API e o PostgreSQL continuam disponíveis. Para parar o ambiente, use `docker compose down`.
+
+O teste inicial consulta `/health` pela rede Docker e verifica HTTP 200, o tipo de conteúdo JSON e a resposta `{"status": "ok"}`. Ele não altera dados nem comprova a integração da API com o banco.
+
+O Playwright usa seu cliente HTTP, sem iniciar navegador. Esta imagem não instala Chromium, Firefox ou WebKit. Referência: [testes de API com Playwright Python](https://playwright.dev/python/docs/api-testing).
+
+Os testes são copiados para a imagem. Execute novamente o comando com `--build` após alterar testes ou dependências. O serviço de testes utiliza `API_BASE_URL=http://api:8000`; fora do Docker, a fixture usa `http://localhost:8000` por padrão.
