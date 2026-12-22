@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-app = FastAPI(title="Plataforma de Gestão e Inteligência de Dados")
+app = FastAPI(title="API DATAHUB")
 
 
 @app.get("/health")

@@ -1,4 +1,6 @@
-# Plataforma de Gestão e Inteligência de Dados
+# API DataHub
+
+Plataforma de Gestão e Inteligência de Dados.
 
 Base local de desenvolvimento com FastAPI, PostgreSQL 17 e pgAdmin 4.
 

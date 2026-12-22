@@ -1,4 +1,4 @@
-name: sicredi-project
+name: api-datahub
 
 services:
   api:
