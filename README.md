@@ -66,7 +66,7 @@ make collect CSV_INPUT_DIR="/caminho/dos/csvs"
 
 Selecione primeiro clientes e depois movimentações. Os arquivos devem ser CSVs diferentes, não vazios e estar dentro da pasta configurada. Cancelar encerra a coleta. Os arquivos são acessados como somente leitura.
 
-Atualmente, a coleta verifica os arquivos e exibe seus caminhos. O processamento de clientes com Pandas está implementado separadamente, com validação por lotes de 50 mil registros e identificação de conflitos entre lotes. A coleta ainda não aciona essa validação, e a persistência dos registros não está implementada. A integração com Power BI é uma etapa futura.
+Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. O resumo é salvo no PostgreSQL; os registros de clientes não são persistidos. A integração com Power BI é uma etapa futura.
 
 ## Migrações
 
@@ -108,3 +108,40 @@ Alterações no código da API têm recarregamento automático. Após alterar de
 Os volumes preservam os dados ao parar os serviços. Usar `down --volumes` apaga os dados persistidos. Alterar senhas no `.env` não atualiza automaticamente as credenciais de volumes já inicializados.
 
 Os logs possuem mascaramento de padrões sensíveis e ocultam query strings nos acessos. Essa proteção não substitui o cuidado de evitar registrar dados pessoais e segredos.
+
+## Autenticação
+
+A dependência de proteção usa um token Bearer compartilhado, configurado por
+`API_ACCESS_TOKEN` no `.env` (mínimo de 32 caracteres ASCII, sem espaços).
+Para gerar um valor aleatório, execute:
+
+```bash
+docker compose run --rm --no-deps api python -c 'import secrets; print(secrets.token_urlsafe(32))'
+```
+
+Configure o valor no `.env` e recrie a API com `docker compose up -d api`.
+Nas futuras rotas protegidas, envie `Authorization: Bearer <token>`.
+Token ausente ou inválido retorna 401; configuração ausente ou inválida retorna 503.
+
+A consulta `GET /imports/validations/{result_id}` exige o token.
+`/health` e a documentação continuam públicos. Não há login, usuários ou permissões
+individuais nesta etapa; o token concede um acesso compartilhado. Fora do ambiente
+local, utilize HTTPS.
+
+## Consultar resultados de validação
+
+Aplique as migrations antes de executar a coleta:
+
+```bash
+docker compose --profile tools run --build --rm migrations
+make collect
+```
+
+O comando informa `validation_id` e `result_url`. Em `http://localhost:8000/docs`,
+clique em **Authorize**, informe apenas o token configurado e execute
+`GET /imports/validations/{result_id}` com o ID retornado pela coleta.
+
+A resposta contém data, contagens e inconsistências agrupadas por código, sem
+caminhos locais ou valores dos registros. Token ausente ou inválido retorna 401;
+resultado inexistente retorna 404. Resultados de execuções anteriores que apenas
+imprimiam no terminal não foram armazenados; execute novamente a coleta.
