@@ -1,5 +1,8 @@
 # Migration revisions
 
-Alembic writes revision scripts here. No initial revision is needed until the first model exists.
-Import each module's models in `migrations/env.py` before using `--autogenerate`,
-so their tables are registered in `Base.metadata`. Review generated scripts before applying them.
+`3b64120e3040` preserves the empty baseline recorded in the development database.
+`90dc73a77cbf` creates clients and import tracking tables.
+
+Import new module models in `migrations/env.py` before generating migrations.
+Review each revision before applying it. Run `alembic upgrade head` through the
+Compose migrations service to apply pending revisions.

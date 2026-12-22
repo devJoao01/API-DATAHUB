@@ -4,8 +4,10 @@ from sqlalchemy import Connection
 from app.core.log_redaction import create_redacting_formatter
 from app.core.logging_config import configure_logging
 from app.database import Base, create_database, get_database_url
+from app.modules.imports.models import Client, ImportExecution
 
-# Import module models here as they are introduced to populate Base.metadata.
+# Register models with the shared metadata before migration discovery.
+assert Client.metadata is Base.metadata and ImportExecution.metadata is Base.metadata
 configure_logging(create_redacting_formatter)
 target_metadata = Base.metadata
 
