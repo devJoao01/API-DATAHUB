@@ -1,0 +1,1 @@
+"""Public validation result contracts."""
