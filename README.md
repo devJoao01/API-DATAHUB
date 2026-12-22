@@ -17,6 +17,7 @@ app/
 │   ├── logging_config.py       # Configuração dos logs
 │   └── log_redaction.py        # Regras de mascaramento
 ├── database/
+│   ├── base.py                 # Metadados dos modelos
 │   └── session.py              # Conexão e ciclo de vida das sessões
 └── modules/
     └── health/
@@ -74,7 +75,7 @@ O SQLAlchemy usa Psycopg e as variáveis `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_US
 
 O pool pertence à aplicação e é liberado no encerramento. A dependência `get_session`, disponível em `app.database`, fornece uma sessão por requisição e a fecha ao final. Transações não confirmadas são desfeitas; gravações exigem `session.commit()` explícito. Use essa dependência com `Depends(get_session)` em rotas síncronas (`def`).
 
-A inicialização configura o pool sem conectar imediatamente. `/health` continua verificando apenas a API. Modelos e migrations serão definidos nas próximas etapas.
+A inicialização configura o pool sem conectar imediatamente. `/health` continua verificando apenas a API. Os modelos de negócio serão definidos nas próximas etapas.
 
 Para testar a conexão e as transações:
 
@@ -83,6 +84,25 @@ docker compose --profile tests run --build --rm playwright python -m pytest -q -
 ```
 
 Os testes usam consultas de leitura e uma tabela temporária da própria conexão, removida ao encerrá-la. Na pipeline, executam contra um banco temporário em uma etapa própria.
+
+## Migrações com Alembic
+
+O Alembic usa a mesma conexão da API. Configuração em `alembic.ini` e scripts em `migrations/`, seguindo o [fluxo oficial](https://alembic.sqlalchemy.org/en/latest/tutorial.html).
+
+Para aplicar migrações e consultar a versão atual:
+
+```bash
+docker compose --profile tools run --build --rm migrations
+docker compose --profile tools run --rm migrations alembic current
+```
+
+Quando houver modelos, herde de `app.database.Base` e importe-os em `migrations/env.py`. Gere uma revisão e confira o arquivo antes de aplicá-la:
+
+```bash
+docker compose --profile tools run --rm --user "$(id -u):$(id -g)" migrations alembic revision --autogenerate -m "create customers"
+```
+
+As revisões são salvas em `migrations/versions/` no host. Ainda não há revisões nem tabelas de negócio. As migrações são executadas por comando, sem aplicação automática ao iniciar a API. A pipeline verifica `upgrade head` e `alembic check` em seu banco temporário.
 
 ## Desenvolvimento
 
@@ -121,10 +141,10 @@ Os testes são copiados para a imagem. Execute novamente o comando com `--build`
 
 ## Lint
 
-O Ruff verifica erros comuns e a organização dos imports em `app/` e `tests/`. Execute localmente:
+O Ruff verifica erros comuns e a organização dos imports em `app/`, `tests/` e `migrations/`. Execute localmente:
 
 ```bash
-docker compose --profile tests run --build --rm --no-deps playwright ruff check --no-cache app tests
+docker compose --profile tests run --build --rm --no-deps playwright ruff check --no-cache app tests migrations
 ```
 
 A pipeline executa essa mesma verificação antes dos testes. Configuração: `ruff.toml`.
