@@ -8,11 +8,14 @@ Base local de desenvolvimento com FastAPI, PostgreSQL 17 e pgAdmin 4.
 
 O projeto segue um monólito modular: uma aplicação FastAPI, organizada por responsabilidade.
 
+Priorizamos responsabilidade única (SRP) e inversão de dependência (DIP): configuração e mascaramento ficam separados, e o formatador é escolhido na composição da aplicação. Outros princípios serão aplicados conforme a necessidade.
+
 ```text
 app/
 ├── main.py                     # Inicialização e composição dos módulos
 ├── core/
-│   └── logging_config.py       # Infraestrutura compartilhada de logs
+│   ├── logging_config.py       # Configuração dos logs
+│   └── log_redaction.py        # Regras de mascaramento
 └── modules/
     └── health/
         ├── __init__.py          # Interface pública do módulo
@@ -97,6 +100,16 @@ O teste inicial consulta `/health` pela rede Docker e verifica HTTP 200, o tipo 
 O Playwright usa seu cliente HTTP, sem iniciar navegador. Esta imagem não instala Chromium, Firefox ou WebKit. Referência: [testes de API com Playwright Python](https://playwright.dev/python/docs/api-testing).
 
 Os testes são copiados para a imagem. Execute novamente o comando com `--build` após alterar testes ou dependências. O serviço de testes utiliza `API_BASE_URL=http://api:8000`; fora do Docker, a fixture usa `http://localhost:8000` por padrão.
+
+## Lint
+
+O Ruff verifica erros comuns e a organização dos imports em `app/` e `tests/`. Execute localmente:
+
+```bash
+docker compose --profile tests run --build --rm --no-deps playwright ruff check --no-cache app tests
+```
+
+A pipeline executa essa mesma verificação antes dos testes. Configuração: `ruff.toml`.
 
 ## Integração contínua com GitHub Actions
 
