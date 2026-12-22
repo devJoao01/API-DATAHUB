@@ -16,6 +16,8 @@ app/
 ├── core/
 │   ├── logging_config.py       # Configuração dos logs
 │   └── log_redaction.py        # Regras de mascaramento
+├── database/
+│   └── session.py              # Conexão e ciclo de vida das sessões
 └── modules/
     └── health/
         ├── __init__.py          # Interface pública do módulo
@@ -66,11 +68,27 @@ Em **Register > Server**, escolha um nome para a conexão. Na aba **Connection**
 
 Dentro da rede Docker, o host é `postgres`, mesmo se a porta publicada na máquina for alterada.
 
+## Banco de dados
+
+O SQLAlchemy usa Psycopg e as variáveis `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`, fornecidas pelo Compose a partir do `.env`.
+
+O pool pertence à aplicação e é liberado no encerramento. A dependência `get_session`, disponível em `app.database`, fornece uma sessão por requisição e a fecha ao final. Transações não confirmadas são desfeitas; gravações exigem `session.commit()` explícito. Use essa dependência com `Depends(get_session)` em rotas síncronas (`def`).
+
+A inicialização configura o pool sem conectar imediatamente. `/health` continua verificando apenas a API. Modelos e migrations serão definidos nas próximas etapas.
+
+Para testar a conexão e as transações:
+
+```bash
+docker compose --profile tests run --build --rm playwright python -m pytest -q -p no:cacheprovider tests/integration
+```
+
+Os testes usam consultas de leitura e uma tabela temporária da própria conexão, removida ao encerrá-la. Na pipeline, executam contra um banco temporário em uma etapa própria.
+
 ## Desenvolvimento
 
 O Compose monta `app/` e ativa recarregamento automático. Alterações no código aparecem sem rebuild; alterações em dependências ou no Dockerfile exigem reconstruir a imagem.
 
-A API executa com usuário sem privilégios de administrador. `/health` verifica a resposta HTTP da API; não testa conexão com o banco. As variáveis de conexão já estão disponíveis no container, mas o acesso ao PostgreSQL pelo Python será implementado em uma próxima etapa.
+A API executa com usuário sem privilégios de administrador. `/health` verifica a resposta HTTP da API; não testa conexão com o banco. A conexão com PostgreSQL e as sessões são gerenciadas por `app/database/session.py`.
 
 As portas ficam restritas à máquina local. Se estiverem ocupadas, ajuste `API_PORT`, `POSTGRES_PORT` ou `PGADMIN_PORT` no `.env`.
 
