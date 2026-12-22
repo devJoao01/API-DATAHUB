@@ -3,7 +3,13 @@ import logging
 
 import pytest
 
-from app.core.logging_config import MASK, RedactingFormatter, configure_logging, redact
+from app.core.log_redaction import (
+    MASK,
+    RedactingFormatter,
+    create_redacting_formatter,
+    redact,
+)
+from app.core.logging_config import configure_logging
 
 
 @pytest.mark.parametrize(
@@ -100,12 +106,24 @@ def test_configuration_wraps_handlers_once_and_masks_environment(monkeypatch: py
         monkeypatch.setattr(logging.getLogger(name), "handlers", [handler])
         handlers.append(handler)
 
-    configure_logging()
+    configure_logging(create_redacting_formatter)
     formatters = [handler.formatter for handler in handlers]
-    configure_logging()
+    configure_logging(create_redacting_formatter)
 
     for handler, formatter in zip(handlers, formatters, strict=True):
         assert handler.formatter is formatter
         record = logging.makeLogRecord({"name": "app", "levelname": "WARNING", "msg": "Failure sample secret/@ or sample%20secret%2F%40 or sample+secret%2F%40"})
         output = handler.format(record)
         assert output == "WARNING app Failure *** or *** or ***"
+
+
+def test_logging_configuration_accepts_a_different_formatter(monkeypatch: pytest.MonkeyPatch) -> None:
+    handler = logging.StreamHandler(io.StringIO())
+    monkeypatch.setattr(logging.getLogger(), "handlers", [handler])
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        monkeypatch.setattr(logging.getLogger(name), "handlers", [])
+
+    configure_logging(lambda previous: logging.Formatter("CUSTOM %(message)s"))
+
+    record = logging.makeLogRecord({"msg": "Operation completed"})
+    assert handler.format(record) == "CUSTOM Operation completed"
