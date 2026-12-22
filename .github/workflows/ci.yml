@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   api-tests:
-    name: Lint, Docker build, unit and API tests
+    name: Lint, Docker build, unit, database and API tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -63,6 +63,9 @@ jobs:
 
       - name: Start API and PostgreSQL
         run: docker compose up -d --wait --wait-timeout 90 api
+
+      - name: Run PostgreSQL integration tests
+        run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/integration
 
       - name: Run Playwright API tests
         run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/e2e
