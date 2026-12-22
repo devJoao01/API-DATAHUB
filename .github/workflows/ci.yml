@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   api-tests:
-    name: Docker build, unit and API tests
+    name: Lint, Docker build, unit and API tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -51,6 +51,9 @@ jobs:
 
       - name: Build API and test images
         run: docker compose --profile tests build api playwright
+
+      - name: Run Ruff lint
+        run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests
 
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
