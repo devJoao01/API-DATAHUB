@@ -102,7 +102,7 @@ Os testes são copiados para a imagem. Execute novamente o comando com `--build`
 
 A pipeline executa em pushes e pull requests para `master` ou manualmente pela aba **Actions**.
 
-Ela constrói as imagens Docker, verifica as dependências e executa os testes com Playwright usando um banco temporário. O ambiente de testes é removido ao final.
+Ela constrói as imagens Docker, verifica as dependências e executa os testes unitários e de API em etapas separadas. Os testes de API usam Playwright e um banco temporário. O ambiente de testes é removido ao final.
 
 Configuração: `.github/workflows/ci.yml`. Não exige secrets e não faz deploy.
 
