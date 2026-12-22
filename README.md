@@ -78,3 +78,11 @@ O teste inicial consulta `/health` pela rede Docker e verifica HTTP 200, o tipo 
 O Playwright usa seu cliente HTTP, sem iniciar navegador. Esta imagem não instala Chromium, Firefox ou WebKit. Referência: [testes de API com Playwright Python](https://playwright.dev/python/docs/api-testing).
 
 Os testes são copiados para a imagem. Execute novamente o comando com `--build` após alterar testes ou dependências. O serviço de testes utiliza `API_BASE_URL=http://api:8000`; fora do Docker, a fixture usa `http://localhost:8000` por padrão.
+
+## Integração contínua com GitHub Actions
+
+A pipeline executa em pushes e pull requests para `master` ou manualmente pela aba **Actions**.
+
+Ela constrói as imagens Docker, verifica as dependências e executa os testes com Playwright usando um banco temporário. O ambiente de testes é removido ao final.
+
+Configuração: `.github/workflows/ci.yml`. Não exige secrets e não faz deploy.
