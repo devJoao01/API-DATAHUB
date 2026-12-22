@@ -1,5 +1,12 @@
 name: api-datahub
 
+x-database-environment: &database_environment
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+  DB_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+
 services:
   api:
     build:
@@ -10,12 +17,9 @@ services:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./app:/app/app:ro
-    environment: &database_environment
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
-      DB_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+    environment:
+      <<: *database_environment
+      API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,6 +89,7 @@ services:
       dockerfile: Dockerfile.playwright
     environment:
       API_BASE_URL: http://api:8000
+      API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:-}
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
