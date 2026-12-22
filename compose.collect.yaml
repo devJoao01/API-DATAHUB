@@ -1,4 +1,4 @@
-# Optional local collection; no browser, API or database is started.
+# Local graphical collection and summary storage; requires PostgreSQL.
 services:
   local-collector:
     profiles: ["collect"]
@@ -6,7 +6,15 @@ services:
       context: .
       target: collector
     command: ["python", "-m", "app.modules.automations.commands.collect_local", "--input-dir", "/input"]
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      DB_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
       DISPLAY: ${DISPLAY:?Uma sessão gráfica é necessária}
       XAUTHORITY: /tmp/collector.xauthority
       NO_AT_BRIDGE: "1"
