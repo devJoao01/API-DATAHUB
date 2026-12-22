@@ -8,6 +8,7 @@ from app.core.logging.log_redaction import create_redacting_formatter
 from app.core.logging.logging_config import configure_logging
 from app.database import create_database
 from app.modules.health import router as health_router
+from app.modules.imports.routes import router as imports_router
 
 configure_logging(create_redacting_formatter)
 
@@ -25,3 +26,4 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="API DATAHUB", lifespan=lifespan)
 app.include_router(health_router)
 
+app.include_router(imports_router)
