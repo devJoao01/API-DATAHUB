@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   api-tests:
-    name: Docker build and Playwright API tests
+    name: Docker build, unit and API tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -55,11 +55,14 @@ jobs:
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
 
+      - name: Run unit tests
+        run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/unit
+
       - name: Start API and PostgreSQL
         run: docker compose up -d --wait --wait-timeout 90 api
 
       - name: Run Playwright API tests
-        run: docker compose --profile tests run --rm --no-deps playwright
+        run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/e2e
 
       - name: Show service logs on failure
         if: failure()
