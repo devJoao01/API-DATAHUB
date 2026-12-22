@@ -40,7 +40,7 @@ jobs:
           import secrets
 
           with open(os.environ["GITHUB_ENV"], "a") as environment:
-              for name in ("POSTGRES_PASSWORD", "PGADMIN_DEFAULT_PASSWORD"):
+              for name in ("POSTGRES_PASSWORD", "PGADMIN_DEFAULT_PASSWORD", "API_ACCESS_TOKEN"):
                   value = secrets.token_hex(24)
                   print(f"::add-mask::{value}")
                   environment.write(f"{name}={value}\n")
