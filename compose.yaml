@@ -64,6 +64,17 @@ services:
       retries: 6
       start_period: 40s
 
+  playwright:
+    profiles: ["tests"]
+    build:
+      context: .
+      dockerfile: Dockerfile.playwright
+    environment:
+      API_BASE_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   pgadmin_data:
