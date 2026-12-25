@@ -59,15 +59,15 @@ class ImportService:
             totals = dict.fromkeys(("total_rows", "valid_rows", "invalid_rows", "total_issues",
                                    "corrected_rows", "incomplete_rows"), 0)
             counters = {field: Counter() for field in ("issues_by_code", "corrections_by_field", "missing_by_field")}
-            with closing(self._reader.process_csv(stream, chunk_size=chunk_size)) as batches:
-                for batch in batches:
-                    report = batch.report
+            with closing(self._reader.import_csv(
+                stream, session, import_id, chunk_size=chunk_size,
+            )) as reports:
+                for report in reports:
                     for field in totals:
                         totals[field] += getattr(report, field)
                     counters["issues_by_code"].update(issue.code for issue in report.issues)
                     for field in ("corrections_by_field", "missing_by_field"):
                         counters[field].update(getattr(report, field))
-                    self._clients.save_batch(batch, session, import_id)
             stream.seek(0)
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError("Source CSV changed during processing; import rolled back.")

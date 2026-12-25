@@ -1,11 +1,15 @@
 from collections.abc import Iterator
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date
 from pathlib import Path
 from typing import BinaryIO
+from uuid import UUID
+
+from sqlalchemy.orm import Session
 
 from app.modules.clients import (
     ClientService,
+    ClientValidationContext,
     ClientValidationReport,
     ProcessedClientBatch,
 )
@@ -22,6 +26,7 @@ class ClientImportService:
         self, source: str | Path | BinaryIO, *, chunk_size: int = 50_000,
         reference_date: date | None = None,
     ) -> Iterator[ClientValidationReport]:
+        """Prepare validation reports without database writes."""
         with closing(self.process_csv(source, chunk_size=chunk_size, reference_date=reference_date)) as batches:
             for batch in batches:
                 yield batch.report
@@ -30,10 +35,32 @@ class ClientImportService:
         self, source: str | Path | BinaryIO, *, chunk_size: int = 50_000,
         reference_date: date | None = None,
     ) -> Iterator[ProcessedClientBatch]:
-        """Observe global keys, then prepare batches while preserving source indexes.
+        """Yield prepared batches without persistence; close on early termination."""
+        with self._open_reader(source, chunk_size, reference_date) as (reader, context, effective_date):
+            with closing(reader.iter_chunks()) as chunks:
+                for chunk in chunks:
+                    yield self._clients.prepare_batch(chunk, reference_date=effective_date, context=context)
 
-        Caller-supplied streams remain caller-owned. Close the iterator on early
-        termination. Global key state grows with distinct IDs/documents.
+    def import_csv(
+        self, source: str | Path | BinaryIO, session: Session, import_id: UUID, *,
+        chunk_size: int = 50_000, reference_date: date | None = None,
+    ) -> Iterator[ClientValidationReport]:
+        """Route each raw batch to clients, without confirming the transaction."""
+        with self._open_reader(source, chunk_size, reference_date) as (reader, context, effective_date):
+            with closing(reader.iter_chunks()) as chunks:
+                for chunk in chunks:
+                    yield self._clients.process_batch(
+                        chunk, context, session, import_id, reference_date=effective_date,
+                    )
+
+    @contextmanager
+    def _open_reader(
+        self, source: str | Path | BinaryIO, chunk_size: int, reference_date: date | None,
+    ) -> Iterator[tuple[CsvReader, ClientValidationContext, date]]:
+        """Observe global keys once and rewind for the processing pass.
+
+        Supplied binary streams remain caller-owned. Global key state grows with
+        distinct IDs/documents; one reference date is used for the whole file.
         """
         effective_date = reference_date if reference_date is not None else date.today()
         context = self._clients.new_context()
@@ -45,6 +72,4 @@ class ClientImportService:
                     self._clients.observe_batch(chunk, context)
             context.finalize()
             reader.rewind()
-            with closing(reader.iter_chunks()) as chunks:
-                for chunk in chunks:
-                    yield self._clients.prepare_batch(chunk, reference_date=effective_date, context=context)
+            yield reader, context, effective_date

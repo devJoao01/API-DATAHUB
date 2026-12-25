@@ -15,7 +15,9 @@ from app.modules.clients.processing.client_normalizer import (
     CLIENT_COLUMNS,
     ClientNormalizer,
 )
+from app.modules.clients.processing.pending_client_mapper import PendingClientMapper
 from app.modules.clients.repositories.clients import ClientRepository
+from app.modules.clients.repositories.pending_clients import PendingClientRepository
 from app.modules.clients.rules.client_rules import ClientRules
 from app.modules.clients.schemas.client_validation import ClientValidationReport
 
@@ -33,6 +35,7 @@ class ClientService:
         self._normalizer = normalizer if normalizer is not None else ClientNormalizer()
         self._corrector = ClientCorrector(self._normalizer)
         self._mapper = ClientPersistenceMapper()
+        self._pending_mapper = PendingClientMapper()
 
     def validate(
         self, dataframe: pd.DataFrame, *, reference_date: date | None = None,
@@ -82,11 +85,23 @@ class ClientService:
         )
         return ProcessedClientBatch(correction.dataframe, report)
 
-    def save_batch(self, batch: ProcessedClientBatch, session: Session, import_id: UUID) -> None:
-        """Save accepted clients only; leave commit/rollback to the caller."""
+    def process_batch(
+        self, dataframe: pd.DataFrame, context: ClientValidationContext,
+        session: Session, import_id: UUID, *, reference_date: date | None = None,
+    ) -> ClientValidationReport:
+        """Prepare, validate and route one batch; the caller owns commit/rollback.
+
+        Pending rows retain the received values, before normalization or correction.
+        Only rows rejected by the final business rules become pending records.
+        """
+        batch = self.prepare_batch(dataframe, reference_date=reference_date, context=context)
         rejected = {issue.row_index for issue in batch.report.issues}
         accepted = batch.dataframe.loc[~batch.dataframe.index.isin(rejected)]
         ClientRepository(session).upsert(self._mapper.map(accepted, import_id))
+        PendingClientRepository(session).add_many(
+            self._pending_mapper.map(dataframe, batch.report, import_id),
+        )
+        return batch.report
 
     def _evaluate(
         self, dataframe: pd.DataFrame, prepared: pd.DataFrame, *,
