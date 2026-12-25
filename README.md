@@ -11,6 +11,18 @@ Plataforma de gestão e inteligência de dados cadastrais, financeiros e operaci
 - Zenity para seleção gráfica de CSVs no Linux.
 - Pytest, Playwright, Ruff e GitHub Actions para testes e integração contínua.
 
+## Organização dos módulos
+
+- `automations`: seleção gráfica e coleta dos arquivos locais.
+- `imports`: leitura dos CSVs, identificação do conteúdo, controle da importação,
+  transações, retries e consulta dos resumos pela API.
+- `clients`: normalização, correção e validação de clientes, contratos de dados,
+  modelos de clientes e pendências, gravação ou atualização pelo `cliente_id`.
+
+O serviço de importação coordena a leitura e utiliza `ClientService.process_batch()`
+para preparar, validar e salvar cada lote. Cada módulo mantém suas regras e seu
+acesso ao banco. A confirmação da transação ocorre ao final do arquivo.
+
 ## Instalação
 
 Requer Docker com Docker Compose. Para a seleção gráfica, também são necessários GNU Make e uma sessão Linux X11 ou XWayland com `DISPLAY` e `XAUTHORITY` definidos, acessíveis ao usuário do container (UID 1000).
@@ -76,7 +88,7 @@ make collect CSV_INPUT_DIR="/caminho/dos/csvs"
 
 Selecione primeiro clientes e depois movimentações. Os arquivos devem ser CSVs diferentes, não vazios e estar dentro da pasta configurada. Cancelar encerra a coleta. Os arquivos são acessados como somente leitura.
 
-Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. Os clientes aceitos e o resumo são salvos no PostgreSQL. Clientes existentes são atualizados pelo `cliente_id`; os rejeitados não entram na tabela de clientes. A integração com Power BI é uma etapa futura.
+Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. Os clientes aceitos, as pendências e o resumo são salvos no PostgreSQL. Clientes existentes são atualizados pelo `cliente_id`; os rejeitados ficam em `client_pending`, separados do cadastro de clientes. A integração com Power BI é uma etapa futura.
 
 ## Migrações
 
@@ -180,7 +192,11 @@ compatibilidade, sem indicar que seus dados estavam completos.
 
 ### Persistência das importações
 
-A coleta grava os clientes aceitos e o resumo em uma única transação por arquivo.
+A primeira passagem pelo CSV identifica duplicidades e conflitos entre lotes. Na
+segunda, `imports` lê os chunks e `clients` extrai os campos, normaliza, corrige,
+valida e grava aceitos e rejeitados.
+
+A coleta grava os clientes aceitos, as pendências e o resumo em uma única transação por arquivo.
 Uma falha antes da confirmação reverte as gravações da tentativa. Erros transitórios
 de conexão, serialização ou deadlock permitem até três tentativas da carga inteira.
 Os lotes limitam o uso de memória, sem confirmar cargas incompletas.
@@ -192,5 +208,19 @@ campos ausentes sinalizados em `missing_fields`. Registros rejeitados não alter
 
 A resposta informa `clients_persisted` e `import_id`. Na tabela `import_records`,
 `saved_rows` conta linhas aceitas gravadas, incluindo atualizações, e `rejected_rows`
-conta linhas rejeitadas. O resumo mantém contagens por motivo; não armazena as linhas rejeitadas.
+conta linhas rejeitadas. O resumo mantém contagens por motivo.
 Movimentações permanecem sem validação ou persistência.
+
+### Pendências de clientes
+
+`client_pending` preserva os valores recebidos e todos os motivos de rejeição, com
+um identificador próprio, vínculo à importação, índice original do DataFrame e
+status `PENDING`. Esse índice não representa o número físico da linha no CSV.
+Clientes aceitos com ausências permitidas continuam em `clients`, com `missing_fields`.
+
+A consulta de resumo não expõe os valores das pendências. A correção, revalidação e
+resolução das pendências ainda não têm comando, endpoint ou interface; não ocorre
+promoção automática para `clients`. A estrutura mantém campos para registrar a resolução.
+
+Importações e relatórios antigos não recebem pendências retroativamente. Repetir
+um arquivo já concluído retorna o resultado anterior, sem recriar suas pendências.
