@@ -37,4 +37,5 @@ class ValidationResult(BaseModel):
     created_at: AwareDatetime
     clients: ClientValidationSummary
     movements_status: Literal["not_validated"] = "not_validated"
-    clients_persisted: Literal[False] = False
+    clients_persisted: bool = False
+    import_id: UUID | None = None

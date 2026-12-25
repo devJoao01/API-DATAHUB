@@ -6,8 +6,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import create_database, get_session
-from app.modules.imports.models.validation_result import ValidationResultRecord
+from app.database import Base, create_database, get_session
 from app.modules.imports.repositories.validation_results import (
     ValidationResultRepository,
 )
@@ -46,7 +45,7 @@ def test_saved_summary_is_available_only_with_valid_token(monkeypatch) -> None:
             schema = "validation_test_" + uuid4().hex
             connection.execute(text(f'CREATE SCHEMA "{schema}"'))
             connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
-            ValidationResultRecord.__table__.create(connection)
+            Base.metadata.create_all(connection)
             with Session(connection, join_transaction_mode="create_savepoint") as session:
                 summary = ClientValidationSummary(
                     total_rows=3, valid_rows=2, invalid_rows=1,

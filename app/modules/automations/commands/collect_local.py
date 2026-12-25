@@ -1,21 +1,15 @@
 import argparse
 import json
-from collections import Counter
-from contextlib import closing
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.modules.automations.collectors.file_picker import FilePicker
 from app.modules.automations.collectors.local_files import LocalFileCollector
-from app.modules.imports import (
-    ClientImportService,
-    ClientValidationSummary,
-    save_validation_result,
-)
+from app.modules.imports.services.client_persistence import persist_clients_csv
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Select CSV inputs and validate clients without persisting records.")
+    parser = argparse.ArgumentParser(description="Select CSV inputs, validate and persist accepted clients.")
     parser.add_argument("--input-dir", required=True, help="Directory containing the two CSV files.")
     parser.add_argument("--chunk-size", type=int, default=50_000, help="Client rows per validation batch.")
     arguments = parser.parse_args()
@@ -27,20 +21,10 @@ def main() -> None:
             print("Seleção cancelada. Nenhum arquivo foi coletado.")
             return
         files = LocalFileCollector(arguments.input_dir).collect(selected)
-        totals = {"total_rows": 0, "valid_rows": 0, "invalid_rows": 0, "total_issues": 0}
-        issues_by_code = Counter()
-        with closing(ClientImportService().validate_csv(
-            files["clientes"], chunk_size=arguments.chunk_size,
-        )) as reports:
-            for report in reports:
-                for field in totals:
-                    totals[field] += getattr(report, field)
-                issues_by_code.update(issue.code for issue in report.issues)
-        result = save_validation_result(ClientValidationSummary(
-            **totals, issues_by_code=dict(sorted(issues_by_code.items())),
-        ))
+        outcome = persist_clients_csv(files["clientes"], chunk_size=arguments.chunk_size)
+        result = outcome.validation
     except SQLAlchemyError:
-        parser.exit(1, "Não foi possível salvar o resumo da validação no banco.\n")
+        parser.exit(1, "Não foi possível confirmar a importação no banco. Execute novamente para consultar ou concluir a carga com segurança.\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"Coleta ou validação falhou: {error}\n")
     print(json.dumps({
@@ -48,9 +32,11 @@ def main() -> None:
         "result_url": f"/imports/validations/{result.id}",
         "summary_persisted": True,
         "files": {name: str(path) for name, path in files.items()},
-        "clients": {**totals, "issues_by_code": dict(sorted(issues_by_code.items()))},
+        "clients": result.clients.model_dump(),
         "movements": {"status": "not_validated"},
-        "persisted": False,
+        "persisted": result.clients_persisted,
+        "import_id": str(result.import_id),
+        "reused": outcome.reused,
     }, ensure_ascii=False))
 
 
