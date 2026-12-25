@@ -52,11 +52,21 @@ Entre no pgAdmin com `PGADMIN_DEFAULT_EMAIL` e `PGADMIN_DEFAULT_PASSWORD`. Para 
 
 ## Funcionamento
 
-A coleta local permite selecionar um CSV de clientes e outro de movimentações, com qualquer nome:
+A coleta local permite selecionar um CSV de clientes e outro de movimentações, com qualquer nome.
+Prepare a imagem na primeira execução ou após alterar dependências/Dockerfile:
+
+```bash
+make collect-build
+```
+
+No uso habitual, execute a imagem pronta, sem build ou download automático:
 
 ```bash
 make collect
 ```
+
+Alterações em `app/` entram pelo volume e não exigem reconstrução. Se a imagem não
+estiver disponível, o comando orienta executar `make collect-build`.
 
 A pasta padrão é `~/Documentos/csvs`. Para escolher outra:
 
@@ -66,7 +76,7 @@ make collect CSV_INPUT_DIR="/caminho/dos/csvs"
 
 Selecione primeiro clientes e depois movimentações. Os arquivos devem ser CSVs diferentes, não vazios e estar dentro da pasta configurada. Cancelar encerra a coleta. Os arquivos são acessados como somente leitura.
 
-Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. O resumo é salvo no PostgreSQL; os registros de clientes não são persistidos. A integração com Power BI é uma etapa futura.
+Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. Os clientes aceitos e o resumo são salvos no PostgreSQL. Clientes existentes são atualizados pelo `cliente_id`; os rejeitados não entram na tabela de clientes. A integração com Power BI é uma etapa futura.
 
 ## Migrações
 
@@ -145,3 +155,42 @@ A resposta contém data, contagens e inconsistências agrupadas por código, sem
 caminhos locais ou valores dos registros. Token ausente ou inválido retorna 401;
 resultado inexistente retorna 404. Resultados de execuções anteriores que apenas
 imprimiam no terminal não foram armazenados; execute novamente a coleta.
+
+## Padronização e dados faltantes
+
+O Pandas trabalha por lotes e preserva os CSVs originais. Remove espaços nas pontas,
+padroniza tipo de pessoa e status e remove pontuação dos documentos.
+
+A política atual para dados fictícios permite nome ausente como `Não informado`,
+e-mail inválido e renda ou data inválida como nulos. O status `SUSPENSO` é permitido.
+IDs e documentos inválidos ou conflitantes continuam rejeitados.
+
+O resumo apresenta `corrected_rows`, `corrections_by_field`, `incomplete_rows` e
+`missing_by_field`. Um registro pode ser aceito e ainda ter campos faltantes;
+as contagens de campos podem se sobrepor. Elas incluem todos os registros analisados,
+inclusive os rejeitados por outros motivos.
+
+Cada linha preparada tem `missing_fields` com os campos incompletos. A tabela de
+clientes armazena essa lista para apoiar relatórios de qualidade no BI.
+A lista permite filtrar clientes com dados faltantes no BI. O dashboard ainda não está implementado.
+
+Use `make collect` novamente para gerar um resultado com a nova política.
+Relatórios antigos não são recalculados e recebem contagens de qualidade zeradas por
+compatibilidade, sem indicar que seus dados estavam completos.
+
+### Persistência das importações
+
+A coleta grava os clientes aceitos e o resumo em uma única transação por arquivo.
+Uma falha antes da confirmação reverte as gravações da tentativa. Erros transitórios
+de conexão, serialização ou deadlock permitem até três tentativas da carga inteira.
+Os lotes limitam o uso de memória, sem confirmar cargas incompletas.
+
+O conteúdo SHA-256 identifica o arquivo: repetir os mesmos bytes, mesmo com outro nome,
+retorna o resultado anterior (`reused: true`). Um arquivo alterado gera nova importação
+e atualiza todos os campos dos clientes aceitos com o mesmo `cliente_id`, inclusive
+campos ausentes sinalizados em `missing_fields`. Registros rejeitados não alteram cadastros existentes.
+
+A resposta informa `clients_persisted` e `import_id`. Na tabela `import_records`,
+`saved_rows` conta linhas aceitas gravadas, incluindo atualizações, e `rejected_rows`
+conta linhas rejeitadas. O resumo mantém contagens por motivo; não armazena as linhas rejeitadas.
+Movimentações permanecem sem validação ou persistência.
