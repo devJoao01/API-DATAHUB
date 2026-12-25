@@ -45,6 +45,10 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
 
                 assert inspect(connection).has_table("clients", schema=schema)
                 assert inspect(connection).has_table("client_pending", schema=schema)
+                assert set(inspect(connection).get_view_names(schema=schema)) == {
+                    "bi_clients", "bi_incomplete_clients", "bi_pending_clients",
+                    "bi_pending_reasons", "bi_import_history", "bi_import_attempts",
+                }
                 assert inspect(connection).has_table("import_records", schema=schema)
                 import_id = uuid4()
                 connection.execute(text("""
@@ -72,6 +76,8 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 )).one()
                 assert missing.renda_mensal is None and missing.data_cadastro is None
                 assert missing.missing_fields == ["nome", "renda_mensal", "data_cadastro"]
+                assert connection.scalar(text("SELECT count(*) FROM bi_incomplete_clients")) == 1
+                assert connection.scalar(text("SELECT count(*) FROM bi_import_history")) == 1
                 _assert_pending_client_constraints(connection, import_id)
                 connection.execute(text("DELETE FROM client_pending"))
                 connection.execute(text("DELETE FROM clients WHERE cliente_id = 'test-missing'"))
@@ -146,3 +152,5 @@ def _assert_pending_client_constraints(connection: Connection, import_id: UUID) 
     assert resolved.resolved_at == resolved_at
     assert resolved.resolved_client_id == "test-missing"
     assert connection.scalar(text("SELECT count(*) FROM client_pending")) == 1
+    assert connection.scalar(text("SELECT status FROM bi_pending_clients")) == "RESOLVED"
+    assert connection.scalar(text("SELECT reason FROM bi_pending_reasons")) == "duplicate_id"

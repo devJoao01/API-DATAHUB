@@ -274,6 +274,27 @@ preserva esse registro. `GET /imports/attempts` exige Bearer e permite paginaç�
 filtros por importação e status. Se o banco estiver indisponível, a auditoria é de
 melhor esforço; uma interrupção abrupta pode deixar a tentativa em `RUNNING`.
 
+### Consultas para BI
+
+As views instaladas pelas migrações oferecem:
+
+| View | Conteúdo |
+|---|---|
+| `bi_clients` | Cadastros aceitos e qualidade atual dos campos. |
+| `bi_incomplete_clients` | Cadastros com campos faltantes. |
+| `bi_pending_clients` | Pendências abertas e resolvidas, sem os valores brutos. |
+| `bi_pending_reasons` | Uma linha por motivo; use `COUNT(DISTINCT pending_id)` para contar pendências. |
+| `bi_import_history` | Execuções, versões, gerações e contagens históricas. |
+| `bi_import_attempts` | Tentativas, duração e falhas, inclusive sem carga confirmada. |
+
+```sql
+SELECT status, count(*) FROM bi_pending_clients GROUP BY status;
+SELECT reason, count(DISTINCT pending_id) FROM bi_pending_reasons
+WHERE status = 'PENDING' GROUP BY reason;
+```
+
+As views preparam a consulta pelo BI; nenhum dashboard ou conexão de Power BI é criado automaticamente.
+
 ### Medição de desempenho
 
 ```bash
