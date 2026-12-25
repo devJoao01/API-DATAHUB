@@ -5,9 +5,10 @@ from pathlib import Path
 class FilePicker:
     """Select the input files through the desktop file dialog."""
 
-    def select(self, directory: str) -> dict[str, Path] | None:
+    def select(self, directory: str, *, include_movements: bool = False) -> dict[str, Path] | None:
         files = {}
-        for role in ("clientes", "movimentacoes"):
+        roles = ("clientes", "movimentacoes") if include_movements else ("clientes",)
+        for role in roles:
             result = subprocess.run(
                 [
                     "zenity", "--file-selection", f"--title=Selecione o CSV de {role}",

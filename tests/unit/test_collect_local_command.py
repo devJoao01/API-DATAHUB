@@ -45,7 +45,7 @@ def write_inputs(directory: Path) -> dict[str, Path]:
     return {"clientes": clients, "movimentacoes": movements}
 
 
-def test_command_persists_selected_clients(tmp_path, monkeypatch, capsys, persist_result) -> None:
+def test_command_delegates_persistence_and_renders_result(tmp_path, monkeypatch, capsys, persist_result) -> None:
     files = write_inputs(tmp_path)
     original = {role: path.read_bytes() for role, path in files.items()}
     monkeypatch.setattr(sys, "argv", ["collect", "--input-dir", str(tmp_path), "--chunk-size", "1"])
@@ -91,3 +91,27 @@ def test_processing_failure_has_no_success_summary(tmp_path, monkeypatch, capsys
     output = capsys.readouterr()
     assert not output.out
     assert "Missing client columns" in output.err
+
+
+def test_command_defaults_to_clients_only(tmp_path, monkeypatch, capsys, persist_result) -> None:
+    files = {"clientes": write_inputs(tmp_path)["clientes"]}
+    monkeypatch.setattr(sys, "argv", ["collect", "--input-dir", str(tmp_path)])
+    with patch("app.modules.automations.commands.collect_local.FilePicker.select", return_value=files) as picker:
+        main()
+    picker.assert_called_once_with(str(tmp_path))
+    output = json.loads(capsys.readouterr().out)
+    assert set(output["files"]) == {"clientes"}
+    assert output["movements"] == {"status": "not_validated"}
+    persist_result.assert_called_once_with(files["clientes"], chunk_size=50_000)
+
+
+def test_command_can_include_movements_and_reprocess(tmp_path, monkeypatch, capsys, persist_result) -> None:
+    files = write_inputs(tmp_path)
+    monkeypatch.setattr(sys, "argv", [
+        "collect", "--input-dir", str(tmp_path), "--include-movements", "--reprocess",
+    ])
+    with patch("app.modules.automations.commands.collect_local.FilePicker.select", return_value=files) as picker:
+        main()
+    picker.assert_called_once_with(str(tmp_path), include_movements=True)
+    persist_result.assert_called_once_with(files["clientes"], chunk_size=50_000, reprocess=True)
+    assert set(json.loads(capsys.readouterr().out)["files"]) == {"clientes", "movimentacoes"}

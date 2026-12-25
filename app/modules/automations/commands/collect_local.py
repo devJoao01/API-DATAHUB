@@ -10,18 +10,25 @@ from app.modules.imports import persist_clients_csv
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Select CSV inputs, validate and persist accepted clients.")
-    parser.add_argument("--input-dir", required=True, help="Directory containing the two CSV files.")
+    parser.add_argument("--input-dir", required=True, help="Directory containing the CSV files.")
     parser.add_argument("--chunk-size", type=int, default=50_000, help="Client rows per validation batch.")
+    parser.add_argument("--include-movements", action="store_true", help="Also select the movements CSV.")
+    parser.add_argument("--reprocess", action="store_true", help="Process previously imported contents again using current rules.")
     arguments = parser.parse_args()
     if arguments.chunk_size <= 0:
         parser.error("--chunk-size must be a positive integer.")
     try:
-        selected = FilePicker().select(arguments.input_dir)
+        picker = FilePicker()
+        selected = (
+            picker.select(arguments.input_dir, include_movements=True)
+            if arguments.include_movements else picker.select(arguments.input_dir)
+        )
         if selected is None:
             print("Seleção cancelada. Nenhum arquivo foi coletado.")
             return
         files = LocalFileCollector(arguments.input_dir).collect(selected)
-        outcome = persist_clients_csv(files["clientes"], chunk_size=arguments.chunk_size)
+        options = {"reprocess": True} if arguments.reprocess else {}
+        outcome = persist_clients_csv(files["clientes"], chunk_size=arguments.chunk_size, **options)
         result = outcome.validation
     except SQLAlchemyError:
         parser.exit(1, "Não foi possível confirmar a importação no banco. Execute novamente para consultar ou concluir a carga com segurança.\n")

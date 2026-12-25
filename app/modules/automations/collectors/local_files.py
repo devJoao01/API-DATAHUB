@@ -2,7 +2,7 @@ from pathlib import Path
 
 
 class LocalFileCollector:
-    """Validate the selected input pair without modifying or processing files."""
+    """Validate the selected CSV inputs without modifying or processing files."""
 
     def __init__(self, input_directory: str | Path) -> None:
         self._input_directory = Path(input_directory)
@@ -12,8 +12,8 @@ class LocalFileCollector:
         if not directory.is_dir():
             raise NotADirectoryError("The configured CSV input must be a directory.")
 
-        if set(selected) != {"clientes", "movimentacoes"}:
-            raise ValueError("Select one CSV for each input: clientes and movimentacoes.")
+        if "clientes" not in selected or set(selected) - {"clientes", "movimentacoes"}:
+            raise ValueError("Select a clientes CSV and optionally a movimentacoes CSV.")
 
         files = {}
         for name, path in selected.items():
