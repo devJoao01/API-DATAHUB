@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.imports.schemas.client_corrections import MissingClientField
+
 
 class ClientPersistence(BaseModel):
     """Normalized client data ready for persistence, not a raw CSV row."""
@@ -18,6 +20,8 @@ class ClientPersistence(BaseModel):
     nome: str = Field(min_length=1, pattern=r"\S", repr=False)
     email: str | None = Field(default=None, min_length=1, repr=False)
     agencia: str = Field(pattern=r"^[0-9]{4}$")
-    data_cadastro: date
-    status: Literal["ATIVO", "INATIVO"]
-    renda_mensal: Decimal = Field(ge=0, repr=False)
+    data_cadastro: date | None
+    status: Literal["ATIVO", "INATIVO", "SUSPENSO"]
+    renda_mensal: Decimal | None = Field(ge=0, repr=False)
+
+    missing_fields: list[MissingClientField] = Field(default_factory=list)

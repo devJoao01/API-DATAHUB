@@ -3,8 +3,10 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.imports.schemas.client_corrections import ClientCorrections
 
-class ClientValidationSummary(BaseModel):
+
+class ClientValidationSummary(ClientCorrections):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     total_rows: int = Field(ge=0)
@@ -15,6 +17,10 @@ class ClientValidationSummary(BaseModel):
 
     @model_validator(mode="after")
     def check_counts(self) -> Self:
+        if self.incomplete_rows > self.total_rows:
+            raise ValueError("incomplete_rows cannot exceed total_rows.")
+        if self.corrected_rows > self.total_rows:
+            raise ValueError("corrected_rows cannot exceed total_rows.")
         if self.valid_rows + self.invalid_rows != self.total_rows:
             raise ValueError("Row counts must add up to total_rows.")
         if sum(self.issues_by_code.values()) != self.total_issues:

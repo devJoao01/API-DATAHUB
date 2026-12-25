@@ -69,7 +69,7 @@ def test_chunked_results_match_full_file_including_cross_batch_conflicts(
     path = write_clients(tmp_path, records)
     dataframe = pd.read_csv(path, sep=";", dtype="string", keep_default_na=False)
     service = ClientImportService()
-    expected = service.validate(dataframe, reference_date=REFERENCE_DATE)
+    expected = service.correct_and_validate(dataframe, reference_date=REFERENCE_DATE)
     actual_issues = []
     total_rows = invalid_rows = valid_rows = 0
 

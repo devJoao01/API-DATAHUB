@@ -78,7 +78,7 @@ VALID_CLIENT = {
         ("data_cadastro", "2021-12-31", "invalid_registration_date"),
         ("data_cadastro", "2026-12-23", "invalid_registration_date"),
         ("data_cadastro", None, "invalid_registration_date"),
-        ("status", "SUSPENSO", "invalid_status"),
+        ("status", "DESCONHECIDO", "invalid_status"),
         ("status", None, "invalid_status"),
         ("renda_mensal", None, "invalid_income"),
         ("renda_mensal", "-0,01", "invalid_income"),
@@ -114,6 +114,7 @@ def test_reports_invalid_field_and_preserves_input(field: str, value: object, co
         {"renda_mensal": "0,00"},
         {"renda_mensal": "999999999999999999999,99"},
         {"email": ""},
+        {"status": "SUSPENSO"},
     ],
 )
 def test_accepts_valid_values_and_normalized_comparisons(changes: dict[str, str]) -> None:
@@ -161,13 +162,13 @@ def test_exact_duplicate_rows_only_report_duplicate_ids() -> None:
 
 
 def test_multiple_problems_on_same_row_are_preserved() -> None:
-    dataframe = pd.DataFrame([{**VALID_CLIENT, "nome": " ", "status": "SUSPENSO"}], index=[7])
+    dataframe = pd.DataFrame([{**VALID_CLIENT, "nome": " ", "status": "DESCONHECIDO"}], index=[7])
 
     issues = validate_clients(dataframe, reference_date=REFERENCE_DATE)
 
     assert set(issues["code"]) == {"required_name", "invalid_status"}
     assert issues["row_index"].tolist() == [7, 7]
-    assert issues["value"].tolist() == [" ", "SUSPENSO"]
+    assert issues["value"].tolist() == [" ", "DESCONHECIDO"]
 
 
 def test_empty_input_has_consistent_report_columns() -> None:

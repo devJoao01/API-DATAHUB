@@ -28,7 +28,7 @@ VALID_CLIENT = {
 def test_service_returns_serializable_report_and_counts_rows_once() -> None:
     dataframe = pd.DataFrame([
         VALID_CLIENT,
-        {**VALID_CLIENT, "cliente_id": "002", "cpf_cnpj": "00987654321", "nome": " ", "status": "SUSPENSO"},
+        {**VALID_CLIENT, "cliente_id": "002", "cpf_cnpj": "00987654321", "nome": " ", "status": "DESCONHECIDO"},
     ], index=[10, 42])
     original = dataframe.copy(deep=True)
 
@@ -41,7 +41,7 @@ def test_service_returns_serializable_report_and_counts_rows_once() -> None:
     assert report.total_issues == 2
     assert all(isinstance(issue, ClientValidationIssue) for issue in report.issues)
     assert [issue.row_index for issue in report.issues] == [42, 42]
-    assert [issue.value for issue in report.issues] == [" ", "SUSPENSO"]
+    assert [issue.value for issue in report.issues] == [" ", "DESCONHECIDO"]
     assert ClientValidationReport.model_validate_json(report.model_dump_json()) == report
     assert_frame_equal(dataframe, original)
 

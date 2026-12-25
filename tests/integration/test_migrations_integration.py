@@ -56,6 +56,21 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                         VALUES (:id, 'renamed.csv', :digest, 'PROCESSING', now(), 10)
                     """), {"id": uuid4(), "digest": "a" * 64})
 
+                connection.execute(text("""
+                    INSERT INTO clients
+                        (cliente_id, tipo_pessoa, cpf_cnpj, nome, agencia,
+                         data_cadastro, status, renda_mensal, import_id, missing_fields)
+                    SELECT 'test-missing', 'PF', '00123456789', 'Não informado', '0101',
+                           NULL, 'SUSPENSO', NULL, id, '["nome", "renda_mensal", "data_cadastro"]'::jsonb
+                    FROM import_records
+                """))
+                missing = connection.execute(text(
+                    "SELECT renda_mensal, data_cadastro, missing_fields FROM clients WHERE cliente_id = 'test-missing'"
+                )).one()
+                assert missing.renda_mensal is None and missing.data_cadastro is None
+                assert missing.missing_fields == ["nome", "renda_mensal", "data_cadastro"]
+                connection.execute(text("DELETE FROM clients WHERE cliente_id = 'test-missing'"))
+
                 command.downgrade(config, "base")
                 assert not inspect(connection).has_table("migration_probe", schema=schema)
                 assert not inspect(connection).has_table("clients", schema=schema)

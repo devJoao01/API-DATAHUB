@@ -69,3 +69,14 @@ def test_finish_cannot_precede_start() -> None:
         ImportRecord(**(data | dict(
             status="FAILED", finished_at=data["started_at"] - timedelta(seconds=1),
         )))
+
+
+def test_client_accepts_explicit_missing_fields_and_suspended_status() -> None:
+    client = ClientPersistence(**(client_data() | {
+        "nome": "Não informado", "email": None, "renda_mensal": None,
+        "data_cadastro": None, "status": "SUSPENSO",
+        "missing_fields": ["nome", "email", "renda_mensal", "data_cadastro"],
+    }))
+    assert client.renda_mensal is None
+    assert client.data_cadastro is None
+    assert len(client.missing_fields) == 4

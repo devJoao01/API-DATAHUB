@@ -64,7 +64,7 @@ class ClientRules:
     def invalid_email(self) -> pd.Series:
         """Check nonempty email syntax only, not address existence."""
         emails = self._prepared["email"]
-        return emails.ne("") & ~emails.str.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+        return emails.notna() & emails.ne("") & ~emails.str.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
     def invalid_agency(self) -> pd.Series:
         return ~self._prepared["agencia"].str.fullmatch(r"[0-9]{4}")
@@ -74,20 +74,20 @@ class ClientRules:
         values = self._prepared["data_cadastro"]
         iso_format = values.str.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
         dates = pd.to_datetime(values.where(iso_format), format="%Y-%m-%d", errors="coerce")
-        return (
+        return values.notna() & (
             dates.isna()
             | dates.lt(pd.Timestamp("2022-01-01"))
             | dates.gt(pd.Timestamp(self._reference_date))
         )
 
     def invalid_status(self) -> pd.Series:
-        return ~self._prepared["status"].isin(["ATIVO", "INATIVO"])
+        return ~self._prepared["status"].isin(["ATIVO", "INATIVO", "SUSPENSO"])
 
     def invalid_income(self) -> pd.Series:
         """Require nonnegative comma-decimal amounts without thousands separators."""
         values = self._prepared["renda_mensal"]
-        monetary_format = values.str.fullmatch(r"-?[0-9]+(?:,[0-9]{1,2})?")
+        monetary_format = values.str.fullmatch(r"-?[0-9]+(?:,[0-9]{1,2})?").fillna(False)
         negative = values.where(monetary_format, "0").map(
             lambda value: Decimal(value.replace(",", ".")) < 0
         )
-        return ~monetary_format | negative
+        return values.notna() & (~monetary_format | negative)
