@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.modules.imports.schemas.client_persistence import ClientPersistence
+from app.modules.clients.schemas.client_persistence import ClientPersistence
 from app.modules.imports.schemas.import_record import ImportRecord
 
 

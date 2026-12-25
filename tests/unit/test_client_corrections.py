@@ -6,9 +6,9 @@ import pytest
 from pandas.testing import assert_frame_equal
 from pydantic import ValidationError
 
+from app.modules.clients import ClientService, ClientValidationSummary
+from app.modules.clients.processing.client_corrector import ClientCorrector
 from app.modules.imports import ClientImportService
-from app.modules.imports.processing.client_corrector import ClientCorrector
-from app.modules.imports.schemas.validation_result import ClientValidationSummary
 
 VALID = {
     "cliente_id": "001", "tipo_pessoa": "PF", "cpf_cnpj": "00123456789",
@@ -53,7 +53,7 @@ def test_approved_missing_values_are_explicit_and_originals_preserved() -> None:
     assert result.dataframe.loc[0, "missing_fields"] == ["nome", "email", "renda_mensal", "data_cadastro"]
     assert result.incomplete_rows == 1
     assert result.missing_by_field == {"nome": 1, "email": 1, "renda_mensal": 1, "data_cadastro": 1}
-    report = ClientImportService().correct_and_validate(source, reference_date=date(2026, 12, 25))
+    report = ClientService().correct_and_validate(source, reference_date=date(2026, 12, 25))
     assert report.valid_rows == 1
     assert report.invalid_rows == report.total_issues == 0
     repeated = ClientCorrector().correct(result.dataframe, reference_date=date(2026, 12, 25))
@@ -80,7 +80,7 @@ def test_corrections_and_conflicts_remain_consistent_across_chunks() -> None:
 
 
 def test_changed_row_can_remain_rejected() -> None:
-    report = ClientImportService().correct_and_validate(pd.DataFrame([{**VALID, "email": " email-invalido ", "cpf_cnpj": "123"}]))
+    report = ClientService().correct_and_validate(pd.DataFrame([{**VALID, "email": " email-invalido ", "cpf_cnpj": "123"}]))
     assert report.corrected_rows == report.invalid_rows == 1
     assert report.issues[0].value == "123"
     assert report.missing_by_field == {"email": 1}
@@ -109,14 +109,14 @@ def test_invalid_correction_counts_are_rejected(changes) -> None:
 
 @pytest.mark.parametrize("status", ["SUSPENSO", " suspenso "])
 def test_suspended_status_is_preserved_and_valid(status) -> None:
-    report = ClientImportService().correct_and_validate(pd.DataFrame([{**VALID, "status": status}]))
+    report = ClientService().correct_and_validate(pd.DataFrame([{**VALID, "status": status}]))
     assert report.valid_rows == 1
     assert report.missing_by_field == {}
 
 
 def test_unknown_status_and_conflicting_ids_are_still_rejected() -> None:
     source = pd.DataFrame([VALID, {**VALID, "nome": "", "status": "UNKNOWN"}])
-    report = ClientImportService().correct_and_validate(source)
+    report = ClientService().correct_and_validate(source)
     assert report.invalid_rows == 2
     assert {issue.code for issue in report.issues} == {"duplicate_id", "invalid_status"}
     assert report.incomplete_rows == 1

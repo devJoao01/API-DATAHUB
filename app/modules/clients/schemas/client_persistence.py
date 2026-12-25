@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.imports.schemas.client_corrections import MissingClientField
+from app.modules.clients.schemas.client_corrections import MissingClientField
 
 
 class ClientPersistence(BaseModel):

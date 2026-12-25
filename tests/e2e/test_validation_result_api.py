@@ -11,7 +11,9 @@ from sqlalchemy import delete
 
 from app.database import create_database
 from app.modules.automations.commands.collect_local import main
-from app.modules.imports.models.records import Client, ImportExecution
+from app.modules.clients.models.client import Client
+from app.modules.clients.models.pending_client import PendingClient
+from app.modules.imports.models.records import ImportExecution
 from app.modules.imports.models.validation_result import ValidationResultRecord
 
 
@@ -33,6 +35,7 @@ def saved_result(tmp_path, monkeypatch, capsys) -> Iterator[UUID]:
         f"{prefix}-001;PF;00123456789;Ana;ana@example.com;0101;2024-02-29;ATIVO;1500,50\n"
         f"{prefix}-002;PF;00987654321;Bia;bia@example.com;0101;2024-02-29;ATIVO;2000,00\n"
         f"{prefix}-003;PF;00345678901;;invalid;0101;2024-02-29;ATIVO;1000,00\n"
+        f"{prefix}-004;PF;invalid;Pendente;pending@example.com;0101;2024-02-29;ATIVO;1000,00\n"
     )
     movements = tmp_path / "extrato.csv"
     movements.write_text("id\n1\n")
@@ -61,6 +64,7 @@ def saved_result(tmp_path, monkeypatch, capsys) -> Iterator[UUID]:
             if result_id is not None:
                 with database.session() as session:
                     session.execute(delete(ValidationResultRecord).where(ValidationResultRecord.id == result_id))
+                    session.execute(delete(PendingClient).where(PendingClient.import_id == import_id))
                     session.execute(delete(Client).where(Client.import_id == import_id))
                     session.execute(delete(ImportExecution).where(ImportExecution.id == import_id))
                     session.commit()
@@ -87,8 +91,8 @@ def test_saved_validation_requires_authentication(api_request, bearer_headers, s
     assert set(body) == {"id", "created_at", "clients", "movements_status", "clients_persisted", "import_id"}
     assert body["id"] == str(saved_result)
     assert body["clients"] == {
-        "total_rows": 3, "valid_rows": 3, "invalid_rows": 0, "total_issues": 0,
-        "issues_by_code": {},
+        "total_rows": 4, "valid_rows": 3, "invalid_rows": 1, "total_issues": 1,
+        "issues_by_code": {"invalid_document": 1},
         "corrected_rows": 1, "corrections_by_field": {"nome": 1, "email": 1},
         "incomplete_rows": 1, "missing_by_field": {"nome": 1, "email": 1},
     }

@@ -8,11 +8,9 @@ from uuid import uuid4
 import pytest
 
 from app.modules.automations.commands.collect_local import main
-from app.modules.imports.schemas.validation_result import (
-    ClientValidationSummary,
-    ValidationResult,
-)
-from app.modules.imports.services.client_persistence import ClientPersistenceResult
+from app.modules.clients import ClientValidationSummary
+from app.modules.imports.schemas.validation_result import ValidationResult
+from app.modules.imports.services.import_execution import ImportResult
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +27,7 @@ def persist_result():
     )
     with patch(
         "app.modules.automations.commands.collect_local.persist_clients_csv",
-        return_value=ClientPersistenceResult(result, reused=False),
+        return_value=ImportResult(result, reused=False),
     ) as persist:
         yield persist
 

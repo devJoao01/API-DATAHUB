@@ -43,6 +43,7 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 assert MigrationContext.configure(connection).get_current_revision() == revision.revision
 
                 assert inspect(connection).has_table("clients", schema=schema)
+                assert inspect(connection).has_table("client_pending", schema=schema)
                 assert inspect(connection).has_table("import_records", schema=schema)
                 connection.execute(text("""
                     INSERT INTO import_records
@@ -74,6 +75,7 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 command.downgrade(config, "base")
                 assert not inspect(connection).has_table("migration_probe", schema=schema)
                 assert not inspect(connection).has_table("clients", schema=schema)
+                assert not inspect(connection).has_table("client_pending", schema=schema)
                 assert not inspect(connection).has_table("import_records", schema=schema)
                 assert MigrationContext.configure(connection).get_current_revision() is None
                 with pytest.raises(CommandError, match="Target database is not up to date"):

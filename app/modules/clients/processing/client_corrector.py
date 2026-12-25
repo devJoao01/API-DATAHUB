@@ -3,8 +3,8 @@ from datetime import date
 
 import pandas as pd
 
-from app.modules.imports.processing.client_normalizer import ClientNormalizer
-from app.modules.imports.rules.client_rules import ClientRules
+from app.modules.clients.processing.client_normalizer import ClientNormalizer
+from app.modules.clients.rules.client_rules import ClientRules
 
 
 @dataclass

@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pandas as pd
 
-from app.modules.imports.schemas.client_persistence import ClientPersistence
+from app.modules.clients.schemas.client_persistence import ClientPersistence
 
 
 class ClientPersistenceMapper:

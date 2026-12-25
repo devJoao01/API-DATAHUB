@@ -5,8 +5,8 @@ import pytest
 from pandas.testing import assert_frame_equal
 from pydantic import ValidationError
 
-from app.modules.imports import (
-    ClientImportService,
+from app.modules.clients import (
+    ClientService,
     ClientValidationIssue,
     ClientValidationReport,
 )
@@ -32,7 +32,7 @@ def test_service_returns_serializable_report_and_counts_rows_once() -> None:
     ], index=[10, 42])
     original = dataframe.copy(deep=True)
 
-    report = ClientImportService().validate(dataframe, reference_date=REFERENCE_DATE)
+    report = ClientService().validate(dataframe, reference_date=REFERENCE_DATE)
 
     assert isinstance(report, ClientValidationReport)
     assert report.total_rows == 2
@@ -50,7 +50,7 @@ def test_service_returns_serializable_report_and_counts_rows_once() -> None:
 def test_missing_source_values_are_serialized_as_null(missing: object) -> None:
     dataframe = pd.DataFrame([{**VALID_CLIENT, "nome": missing}])
 
-    report = ClientImportService().validate(dataframe, reference_date=REFERENCE_DATE)
+    report = ClientService().validate(dataframe, reference_date=REFERENCE_DATE)
 
     assert report.invalid_rows == 1
     assert report.issues[0].value is None
@@ -60,7 +60,7 @@ def test_missing_source_values_are_serialized_as_null(missing: object) -> None:
 def test_string_indexes_are_preserved() -> None:
     dataframe = pd.DataFrame([{**VALID_CLIENT, "nome": ""}], index=["source-001"])
 
-    report = ClientImportService().validate(dataframe, reference_date=REFERENCE_DATE)
+    report = ClientService().validate(dataframe, reference_date=REFERENCE_DATE)
 
     assert report.issues[0].row_index == "source-001"
 
@@ -69,7 +69,7 @@ def test_string_indexes_are_preserved() -> None:
 def test_valid_and_empty_inputs_have_no_issues(empty: bool) -> None:
     dataframe = pd.DataFrame(columns=list(VALID_CLIENT)) if empty else pd.DataFrame([VALID_CLIENT])
 
-    report = ClientImportService().validate(dataframe, reference_date=REFERENCE_DATE)
+    report = ClientService().validate(dataframe, reference_date=REFERENCE_DATE)
 
     assert report.total_rows == (0 if empty else 1)
     assert report.valid_rows == report.total_rows
@@ -81,7 +81,7 @@ def test_duplicate_index_labels_fail_without_silently_miscounting_records() -> N
     dataframe = pd.DataFrame([VALID_CLIENT, VALID_CLIENT], index=[1, 1])
 
     with pytest.raises(ValueError, match="unique DataFrame index"):
-        ClientImportService().validate(dataframe, reference_date=REFERENCE_DATE)
+        ClientService().validate(dataframe, reference_date=REFERENCE_DATE)
 
 
 @pytest.mark.parametrize(
