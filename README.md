@@ -64,7 +64,7 @@ Entre no pgAdmin com `PGADMIN_DEFAULT_EMAIL` e `PGADMIN_DEFAULT_PASSWORD`. Para 
 
 ## Funcionamento
 
-A coleta local permite selecionar um CSV de clientes e outro de movimentações, com qualquer nome.
+A coleta local seleciona um CSV de clientes com qualquer nome. Movimentações são opcionais e ainda não são processadas.
 Prepare a imagem na primeira execução ou após alterar dependências/Dockerfile:
 
 ```bash
@@ -86,7 +86,14 @@ A pasta padrão é `~/Documentos/csvs`. Para escolher outra:
 make collect CSV_INPUT_DIR="/caminho/dos/csvs"
 ```
 
-Selecione primeiro clientes e depois movimentações. Os arquivos devem ser CSVs diferentes, não vazios e estar dentro da pasta configurada. Cancelar encerra a coleta. Os arquivos são acessados como somente leitura.
+Selecione o CSV de clientes. O arquivo deve ser não vazio e estar dentro da pasta configurada. Cancelar encerra a coleta. Os arquivos são acessados como somente leitura.
+
+```bash
+make collect COLLECT_ARGS="--include-movements"
+make collect COLLECT_ARGS="--reprocess"
+```
+
+`--include-movements` abre também a seleção de movimentações; os arquivos devem ser diferentes. `--reprocess` cria uma nova execução mesmo quando o conteúdo já foi recebido.
 
 Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. Os clientes aceitos, as pendências e o resumo são salvos no PostgreSQL. Clientes existentes são atualizados pelo `cliente_id`; os rejeitados ficam em `client_pending`, separados do cadastro de clientes. A integração com Power BI é uma etapa futura.
 
@@ -99,7 +106,9 @@ docker compose --profile tools run --build --rm migrations
 docker compose --profile tools run --rm migrations alembic current
 ```
 
-As migrações não são aplicadas automaticamente ao iniciar a API.
+As migrações não são aplicadas automaticamente ao iniciar a API. O downgrade das
+gerações de reprocessamento é recusado quando há mais de uma geração do mesmo
+conteúdo, evitando descartar o histórico silenciosamente.
 
 ## Testes e qualidade
 
@@ -203,8 +212,13 @@ Os lotes limitam o uso de memória, sem confirmar cargas incompletas.
 
 O conteúdo SHA-256 identifica o arquivo: repetir os mesmos bytes, mesmo com outro nome,
 retorna o resultado anterior (`reused: true`). Um arquivo alterado gera nova importação
-e atualiza todos os campos dos clientes aceitos com o mesmo `cliente_id`, inclusive
-campos ausentes sinalizados em `missing_fields`. Registros rejeitados não alteram cadastros existentes.
+e atualiza os campos informados dos clientes aceitos com o mesmo `cliente_id`.
+Campos ausentes ou inválidos não apagam valores válidos existentes de nome, e-mail,
+renda ou data. Sem uma versão de atualização fornecida pela origem, prevalece a
+ordem de processamento. `data_cadastro` não é uma data de atualização.
+Registros rejeitados não alteram cadastros existentes. Documentos são conferidos
+também contra os clientes já salvos, sob bloqueio transacional compartilhado com
+a resolução de pendências.
 
 A resposta informa `clients_persisted` e `import_id`. Na tabela `import_records`,
 `saved_rows` conta linhas aceitas gravadas, incluindo atualizações, e `rejected_rows`
@@ -218,9 +232,71 @@ um identificador próprio, vínculo à importação, índice original do DataFra
 status `PENDING`. Esse índice não representa o número físico da linha no CSV.
 Clientes aceitos com ausências permitidas continuam em `clients`, com `missing_fields`.
 
-A consulta de resumo não expõe os valores das pendências. A correção, revalidação e
-resolução das pendências ainda não têm comando, endpoint ou interface; não ocorre
-promoção automática para `clients`. A estrutura mantém campos para registrar a resolução.
+A consulta de resumo não expõe os valores das pendências. As rotas abaixo usam o
+mesmo token Bearer da consulta de importações:
+
+- `GET /clients/pending`: paginação `limit` (1–100), `offset` e filtros `import_id`, `reason`, `status` (`PENDING` ou `RESOLVED`).
+- `PATCH /clients/pending/{pending_id}/resolve`: correções e exclusões explícitas; revalida e salva o cliente junto com a resolução.
+
+Exemplo de corpo para corrigir um documento:
+
+```json
+{"corrections": {"cpf_cnpj": "00123456789"}, "clear_fields": []}
+```
+
+`clear_fields` permite remover explicitamente `email`, `renda_mensal` ou
+`data_cadastro`. Uma correção inválida não é confirmada. IDs originalmente duplicados
+exigem um ID substituto explícito. A linha original e os motivos permanecem imutáveis;
+`corrected_data` registra a proposta normalizada e `resolution_request` guarda a solicitação aplicada; valores válidos preservados são consultados no cadastro atual. Repetir a mesma
+resolução é idempotente; uma requisição diferente para uma pendência resolvida retorna
+409. O token compartilhado não identifica um operador individual.
+
+Resolver uma pendência não altera o resumo histórico da importação. A situação atual
+é consultada pelo status das pendências. Não há resolução automática por nova carga.
 
 Importações e relatórios antigos não recebem pendências retroativamente. Repetir
 um arquivo já concluído retorna o resultado anterior, sem recriar suas pendências.
+
+### Reprocessamento e tentativas
+
+A importação comum reutiliza o resultado concluído mais recente do mesmo conteúdo.
+`--reprocess` gera nova execução com `generation`, `reprocess_of` e `rules_version`.
+As regras atuais são registradas como `clients-v2`; execuções antigas permanecem v1.
+O arquivo original precisa continuar disponível para reprocessar toda a carga.
+
+No reprocessamento forçado, desconexões com confirmação incerta não são repetidas
+automaticamente, evitando uma geração adicional acidental. Deadlock e serialização
+com rollback confirmado continuam sujeitos ao retry.
+
+Cada tentativa é registrada em `import_attempts`, em transação independente dos
+clientes, com início, fim, etapa e código de erro sem valores das linhas. Um rollback
+preserva esse registro. `GET /imports/attempts` exige Bearer e permite paginação e
+filtros por importação e status. Se o banco estiver indisponível, a auditoria é de
+melhor esforço; uma interrupção abrupta pode deixar a tentativa em `RUNNING`.
+
+### Medição de desempenho
+
+```bash
+make benchmark BENCHMARK_ROWS=1000000 BENCHMARK_CHUNK_SIZE=50000
+```
+
+O comando gera dados fictícios, mede uma importação e remove o schema de benchmark
+no mesmo PostgreSQL configurado. Não altera cadastros existentes. A saída informa
+tempo, linhas por segundo, pico de RSS do processo e amostras de espera por lock.
+O tempo exclui geração do CSV e criação do schema; RSS inclui a vida do processo.
+A amostragem a cada 100 ms pode não capturar locks curtos. Sem outro importador, o
+teste não estima contenção de produção. Interrupção forçada pode exigir remover
+manualmente o schema `benchmark_*` criado pela execução.
+
+Medição local em 25/12/2026, com dados fictícios e 1% de documentos inválidos:
+
+| Linhas | Chunk | Tempo | Pico de RSS do Python | Aceitos | Pendências |
+|---:|---:|---:|---:|---:|---:|
+| 10.000 | 2.000 | 4,193 s | 128,1 MiB | 9.900 | 100 |
+| 100.000 | 50.000 | 36,674 s | 321,8 MiB | 99.000 | 1.000 |
+| 1.000.000 | 50.000 | 360,054 s | 338,7 MiB | 990.000 | 10.000 |
+
+A medição de 1 milhão serve como referência inicial: começou antes da inclusão do
+índice de busca de documentos; a medição complementar de 100 mil linhas já usa o índice. A máquina também executou verificações durante o
+ensaio; não é uma garantia de latência de produção. Não foram observadas esperas por
+lock nas 3.115 amostras dessa carga. Os schemas de medição foram removidos ao final.
