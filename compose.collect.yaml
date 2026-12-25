@@ -1,6 +1,7 @@
 # Local graphical collection and summary storage; requires PostgreSQL.
 services:
   local-collector:
+    image: ${COLLECT_IMAGE:-api-datahub-collector:local}
     profiles: ["collect"]
     build:
       context: .

@@ -11,17 +11,13 @@ RUN groupadd --gid 1000 app \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY --chown=app:app app ./app
-COPY --chown=app:app alembic.ini ./
-COPY --chown=app:app migrations ./migrations
-
 USER app
 
 EXPOSE 8000
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
-FROM base AS collector
+FROM base AS collector-dependencies
 
 USER root
 RUN apt-get update \
@@ -29,4 +25,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 USER app
 
+FROM collector-dependencies AS collector
+
+COPY --chown=app:app app ./app
+COPY --chown=app:app alembic.ini ./
+COPY --chown=app:app migrations ./migrations
+
 FROM base AS api
+
+COPY --chown=app:app app ./app
+COPY --chown=app:app alembic.ini ./
+COPY --chown=app:app migrations ./migrations

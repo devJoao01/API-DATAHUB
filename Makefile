@@ -1,8 +1,17 @@
 .DEFAULT_GOAL := collect
 
 CSV_INPUT_DIR ?= $(HOME)/Documentos/csvs
-export CSV_INPUT_DIR
+COLLECT_IMAGE ?= api-datahub-collector:local
+export CSV_INPUT_DIR COLLECT_IMAGE
 
-.PHONY: collect
+COLLECT_COMPOSE = docker compose -f compose.yaml -f compose.collect.yaml --profile collect
+
+.PHONY: collect collect-build
 collect:
-	docker compose -f compose.yaml -f compose.collect.yaml --profile collect run --build --rm local-collector
+	@docker image inspect "$(COLLECT_IMAGE)" >/dev/null 2>&1 || { \
+		echo "Imagem de coleta indisponível. Execute: make collect-build"; exit 1; \
+	}
+	$(COLLECT_COMPOSE) run --pull never --rm local-collector
+
+collect-build:
+	$(COLLECT_COMPOSE) build local-collector
