@@ -37,7 +37,7 @@ def test_client_rejects_invalid_persistence_values(changes: dict) -> None:
         ClientPersistence(**(client_data() | changes))
 
 
-def test_failed_import_can_preserve_committed_progress() -> None:
+def test_failed_record_accepts_saved_row_count() -> None:
     data = import_data()
     record = ImportRecord(**(data | dict(status="FAILED", saved_rows=5, finished_at=datetime.now(UTC))))
     assert record.saved_rows == 5

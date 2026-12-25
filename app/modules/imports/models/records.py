@@ -1,7 +1,15 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -12,6 +20,8 @@ class ImportExecution(Base):
 
     __tablename__ = "import_records"
     __table_args__ = (
+        UniqueConstraint("content_sha256", "generation", name="uq_import_content_generation"),
+        CheckConstraint("generation >= 0", name="ck_import_generation"),
         CheckConstraint("source_name ~ '[^[:space:]]'", name="ck_import_source_name"),
         CheckConstraint("content_sha256 ~ '^[0-9a-f]{64}$'", name="ck_import_content_sha256"),
         CheckConstraint("status IN ('PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED')", name="ck_import_status"),
@@ -25,7 +35,10 @@ class ImportExecution(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     source_name: Mapped[str] = mapped_column(Text)
-    content_sha256: Mapped[str] = mapped_column(Text, unique=True)
+    content_sha256: Mapped[str] = mapped_column(Text)
+    generation: Mapped[int] = mapped_column(Integer, server_default="0")
+    rules_version: Mapped[str] = mapped_column(Text, server_default="clients-v1")
+    reprocess_of: Mapped[UUID | None] = mapped_column(ForeignKey("import_records.id", name="fk_import_reprocess"))
     status: Mapped[str] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

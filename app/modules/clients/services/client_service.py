@@ -19,7 +19,10 @@ from app.modules.clients.processing.pending_client_mapper import PendingClientMa
 from app.modules.clients.repositories.clients import ClientRepository
 from app.modules.clients.repositories.pending_clients import PendingClientRepository
 from app.modules.clients.rules.client_rules import ClientRules
-from app.modules.clients.schemas.client_validation import ClientValidationReport
+from app.modules.clients.schemas.client_validation import (
+    ClientValidationIssue,
+    ClientValidationReport,
+)
 
 
 @dataclass
@@ -95,6 +98,7 @@ class ClientService:
         Only rows rejected by the final business rules become pending records.
         """
         batch = self.prepare_batch(dataframe, reference_date=reference_date, context=context)
+        self.validate_against_database(batch, dataframe, session)
         rejected = {issue.row_index for issue in batch.report.issues}
         accepted = batch.dataframe.loc[~batch.dataframe.index.isin(rejected)]
         ClientRepository(session).upsert(self._mapper.map(accepted, import_id))
@@ -102,6 +106,33 @@ class ClientService:
             self._pending_mapper.map(dataframe, batch.report, import_id),
         )
         return batch.report
+
+    def validate_against_database(
+        self, batch: ProcessedClientBatch, source: pd.DataFrame, session: Session,
+    ) -> None:
+        """Reject documents already associated with another persisted client."""
+        repository = ClientRepository(session)
+        repository.lock_writes()
+        eligible = ClientRules(batch.dataframe).valid_document()
+        rows = batch.dataframe.loc[eligible, ["cpf_cnpj", "cliente_id"]]
+        owners = repository.document_owners(rows["cpf_cnpj"].unique().tolist())
+        issues = list(batch.report.issues)
+        reported = {(issue.row_index, issue.code) for issue in issues}
+        for index, row in rows.iterrows():
+            if owners.get(row["cpf_cnpj"], set()) - {row["cliente_id"]}:
+                if (index, "conflicting_document") not in reported:
+                    value = source.loc[index, "cpf_cnpj"]
+                    issues.append(ClientValidationIssue(
+                        row_index=index, field="cpf_cnpj", code="conflicting_document",
+                        value=None if pd.isna(value) else str(value),
+                        message="Document belongs to another persisted client.",
+                    ))
+        invalid = len({issue.row_index for issue in issues})
+        payload = batch.report.model_dump()
+        payload.update(issues=[issue.model_dump() for issue in issues],
+                       total_issues=len(issues), invalid_rows=invalid,
+                       valid_rows=batch.report.total_rows - invalid)
+        batch.report = ClientValidationReport.model_validate(payload)
 
     def _evaluate(
         self, dataframe: pd.DataFrame, prepared: pd.DataFrame, *,

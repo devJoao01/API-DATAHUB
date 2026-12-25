@@ -1,5 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Event, Lock
+from time import monotonic
 from uuid import uuid4
 
 import pytest
@@ -110,10 +112,56 @@ def test_failure_after_first_batch_rolls_back_all_writes(database, tmp_path, mon
     assert result.validation.clients.valid_rows == 2
 
 
-def test_concurrent_identical_file_commits_once(database, tmp_path):
+def test_concurrent_identical_file_commits_once(database, tmp_path, monkeypatch):
     source = csv_file(tmp_path)
+    first_inserted = Event()
+    second_started = Event()
+    release_first = Event()
+    start_lock = Lock()
+    backend_ids = []
+    original = ImportRepository.start
+
+    def coordinated_start(repository, source_name, digest):
+        session = repository._session
+        # Bound database waits as well as Python event waits, including failures.
+        session.execute(text("SET LOCAL statement_timeout = '15s'"))
+        backend_id = session.scalar(text("SELECT pg_backend_pid()"))
+        with start_lock:
+            backend_ids.append(backend_id)
+            first = len(backend_ids) == 1
+        if first:
+            import_id = original(repository, source_name, digest)
+            assert import_id is not None
+            first_inserted.set()
+            assert release_first.wait(20), "First import was not released"
+            return import_id
+        second_started.set()
+        return original(repository, source_name, digest)
+
+    monkeypatch.setattr(ImportRepository, "start", coordinated_start)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda _: ImportService(database).import_csv(source), range(2)))
+        first = pool.submit(ImportService(database).import_csv, source)
+        try:
+            assert first_inserted.wait(5), "First import did not acquire its content hash"
+            second = pool.submit(ImportService(database).import_csv, source)
+            assert second_started.wait(5), "Second import did not start"
+            deadline = monotonic() + 5
+            blocked = False
+            with database.engine.connect() as connection:
+                connection.execute(text("SET LOCAL statement_timeout = '2s'"))
+                while monotonic() < deadline:
+                    blockers = connection.scalar(
+                        text("SELECT pg_blocking_pids(:backend_id)"),
+                        {"backend_id": backend_ids[1]},
+                    )
+                    if backend_ids[0] in blockers:
+                        blocked = True
+                        break
+                    release_first.wait(0.01)
+            assert blocked, "Second import never waited on the first transaction"
+        finally:
+            release_first.set()
+        results = [first.result(timeout=20), second.result(timeout=20)]
     assert results[0].validation.id == results[1].validation.id
     assert sorted(result.reused for result in results) == [False, True]
     with database.session() as session:
