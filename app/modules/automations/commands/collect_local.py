@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.modules.automations.collectors.file_picker import FilePicker
 from app.modules.automations.collectors.local_files import LocalFileCollector
-from app.modules.imports.services.client_persistence import persist_clients_csv
+from app.modules.imports import persist_clients_csv
 
 
 def main() -> None:

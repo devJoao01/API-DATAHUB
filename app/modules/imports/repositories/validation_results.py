@@ -2,8 +2,8 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
+from app.modules.clients import ClientValidationSummary
 from app.modules.imports.models.validation_result import ValidationResultRecord
-from app.modules.imports.schemas.validation_result import ClientValidationSummary
 
 
 class ValidationResultRepository:

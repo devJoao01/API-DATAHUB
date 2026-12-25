@@ -7,11 +7,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import Base, create_database, get_session
+from app.modules.clients import ClientValidationSummary
 from app.modules.imports.repositories.validation_results import (
     ValidationResultRepository,
 )
 from app.modules.imports.routes import router
-from app.modules.imports.schemas.validation_result import ClientValidationSummary
 
 
 async def request(app: FastAPI, path: str, token: str | None) -> tuple[int, dict]:

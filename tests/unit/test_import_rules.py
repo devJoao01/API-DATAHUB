@@ -4,13 +4,13 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-from app.modules.imports import ClientImportService
-from app.modules.imports.processing.client_normalizer import ClientNormalizer
-from app.modules.imports.rules.client_rules import ClientRules
+from app.modules.clients import ClientService
+from app.modules.clients.processing.client_normalizer import ClientNormalizer
+from app.modules.clients.rules.client_rules import ClientRules
 
 
 def validate_clients(dataframe: pd.DataFrame, *, reference_date: date) -> pd.DataFrame:
-    report = ClientImportService().validate(dataframe, reference_date=reference_date)
+    report = ClientService().validate(dataframe, reference_date=reference_date)
     return pd.DataFrame(
         [issue.model_dump() for issue in report.issues],
         columns=["row_index", "field", "code", "value", "message"],

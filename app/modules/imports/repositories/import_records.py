@@ -5,12 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.modules.imports.models.records import Client, ImportExecution
+from app.modules.clients import ClientValidationSummary
+from app.modules.imports.models.records import ImportExecution
 from app.modules.imports.models.validation_result import ValidationResultRecord
-from app.modules.imports.schemas.validation_result import ClientValidationSummary
 
 
-class ClientPersistenceRepository:
+class ImportRepository:
     """PostgreSQL writes; the caller owns the transaction."""
 
     def __init__(self, session: Session) -> None:
@@ -31,18 +31,6 @@ class ClientPersistenceRepository:
         if record is None:
             raise ValueError("Import already exists without a completed persistence result.")
         return record
-
-    def upsert(self, clients: list[dict]) -> None:
-        if not clients:
-            return
-        statement = insert(Client)
-        statement = statement.on_conflict_do_update(
-            index_elements=[Client.cliente_id],
-            set_={column.name: statement.excluded[column.name] for column in Client.__table__.columns
-                  if column.name != "cliente_id"},
-        )
-        # Executemany keeps SQL parameters bounded; no ORM objects accumulate in the session.
-        self._session.execute(statement, sorted(clients, key=lambda client: client["cliente_id"]))
 
     def finish(self, import_id: UUID, summary: ClientValidationSummary) -> ValidationResultRecord:
         execution = self._session.get(ImportExecution, import_id)

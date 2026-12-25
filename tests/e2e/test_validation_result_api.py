@@ -11,7 +11,8 @@ from sqlalchemy import delete
 
 from app.database import create_database
 from app.modules.automations.commands.collect_local import main
-from app.modules.imports.models.records import Client, ImportExecution
+from app.modules.clients.models.client import Client
+from app.modules.imports.models.records import ImportExecution
 from app.modules.imports.models.validation_result import ValidationResultRecord
 
 

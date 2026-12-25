@@ -4,8 +4,8 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-from app.modules.imports.processing.client_context import ClientValidationContext
-from app.modules.imports.processing.client_normalizer import ClientNormalizer
+from app.modules.clients.processing.client_context import ClientValidationContext
+from app.modules.clients.processing.client_normalizer import ClientNormalizer
 from app.modules.imports.readers.csv_reader import CsvReader
 
 

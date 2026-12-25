@@ -2,7 +2,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.imports.schemas.client_corrections import ClientCorrections
+from app.modules.clients.schemas.client_corrections import ClientCorrections
 
 
 class ClientValidationIssue(BaseModel):
