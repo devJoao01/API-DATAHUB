@@ -121,10 +121,69 @@ docker compose --profile tests run --build --rm playwright
 Execute o lint:
 
 ```bash
-docker compose --profile tests run --build --rm --no-deps playwright ruff check --no-cache app tests migrations
+docker compose --profile tests run --build --rm --no-deps playwright ruff check --no-cache app tests migrations scripts
 ```
 
 O GitHub Actions executa em pushes e pull requests para `master`, ou manualmente. A pipeline valida os arquivos Compose, constrói as imagens, verifica dependências, lint, migrações e testes. Usa um banco temporário, não abre o seletor gráfico e não faz deploy.
+
+### Revisão de PRs com IA
+
+A revisão usa [GitHub Agentic Workflows (`gh-aw`)](https://github.github.com/gh-aw/)
+com a engine Pi e o endpoint compatível com OpenAI da Groq. A configuração e as
+instruções ficam em `.github/workflows/ai-review.md`; o Actions executa o arquivo
+compilado `.github/workflows/ai-review.lock.yml`. Não há SDK Python ou serviço de
+IA no runtime da API.
+
+Configure `GROQ_API_KEY` em **Settings → Environments → github-ai-review →
+Environment secrets** e restrinja esse ambiente à branch `master`, quando o plano
+permitir. O modelo configurado é `groq/llama-3.3-70b-versatile`; confirme sua
+disponibilidade e os limites na conta Groq. O `.env` local não é carregado pelo
+Actions. A compilação valida a configuração, mas não confirma acesso ao modelo
+nem substitui uma execução real de revisão.
+
+O evento `pull_request_target` analisa PRs abertos ou atualizados do próprio
+repositório para `master`; rascunhos e forks são ignorados. O workflow não faz
+checkout nem executa código do PR. A pipeline de testes continua independente,
+com `pull_request` e credenciais temporárias. Os arquivos da automação precisam
+estar na `master` para ativar esse fluxo.
+
+Antes da inferência, uma etapa busca os patches pela API do GitHub e executa
+Gitleaks `8.30.0`, com binário e checksum fixados. Arquivos `.env`, CSVs, fixtures,
+anexos e nomes sensíveis são excluídos; a entrada do agente contém no máximo
+20 arquivos e 12 mil caracteres de patches completos. A revisão informa quando
+a cobertura é parcial. Suspeita de segredo, falha do detector ou mudança do PR
+durante a preparação interrompem a revisão inteira, antes do envio dos patches.
+Essa verificação não garante identificar todo segredo ou dado pessoal.
+
+O agente tem permissões de leitura e rede limitada pela configuração do `gh-aw`.
+As ferramentas não recebem autorização para executar código do PR ou alterar
+arquivos. O framework oferece comandos seguros por padrão; essa restrição de
+comandos não equivale a uma barreira de acesso a todos os arquivos do runner.
+Uma etapa separada de `safe-outputs` valida e publica no máximo um comentário no
+PR, com o commit analisado, a cobertura e até cinco apontamentos. O agente não
+aprova nem faz merge. A revisão é auxiliar e não deve ser uma verificação
+obrigatória para merge. Consulte também **Actions → Groq agentic PR review** para
+diagnosticar falhas, permissões e limites do provedor.
+
+A versão utilizada do compilador é `gh-aw v1.4.8`. Ao alterar o Markdown,
+recompile com essa versão e versione o `.lock.yml` junto da alteração:
+
+```bash
+gh aw compile ai-review --no-check-update \
+  --action-mode action --action-tag 77d9990c6365a3aec005be071518ac236abafce5
+```
+
+O CI recompila e confere se o arquivo gerado está atualizado, sem chamar a IA.
+O detector adicional de ameaças por IA fica desativado: nessa versão, ele ainda
+exige Copilot, mesmo com Pi configurado. Isso não desativa o Gitleaks anterior à
+inferência, o sandbox ou a validação dos comentários pelo `safe-outputs`.
+
+Mantenha a `master` protegida e revise mudanças na automação. Antes de tornar o repositório público, confira as
+políticas de `pull_request_target` em **Settings → Actions → Policies**, sem
+habilitar checkout inseguro de PRs. Referências:
+[engine Pi](https://github.github.com/gh-aw/reference/engines/pi/),
+[safe outputs](https://github.github.com/gh-aw/reference/safe-outputs/) e
+[uso seguro do evento](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
 
 ## Operação local
 

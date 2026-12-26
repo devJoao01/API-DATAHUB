@@ -15,6 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  agentic-workflow:
+    name: Validate agentic review workflow
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install verified gh-aw compiler
+        shell: bash
+        run: |
+          compiler_dir="$RUNNER_TEMP/gh-aw"
+          mkdir -p "$compiler_dir"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 10 --max-time 60 \
+            https://github.com/github/gh-aw/releases/download/v1.4.8/linux-amd64 \
+            --output "$compiler_dir/gh-aw"
+          printf '%s  %s\n' '706ecc3eb412d19e0fa4059c87bf8e18c945e61d1e599792697e76886a567826' "$compiler_dir/gh-aw" | sha256sum --check --status
+          chmod +x "$compiler_dir/gh-aw"
+
+      - name: Compile and verify committed workflow
+        run: |
+          "$RUNNER_TEMP/gh-aw/gh-aw" compile ai-review --no-check-update \
+            --action-mode action --action-tag 77d9990c6365a3aec005be071518ac236abafce5
+          git diff --exit-code -- .github/workflows/ai-review.lock.yml
+
   api-tests:
     name: Lint, Docker build, unit, database and API tests
     runs-on: ubuntu-24.04
@@ -67,6 +95,9 @@ jobs:
 
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
+
+      - name: Check test dependencies
+        run: docker compose --profile tests run --rm --no-deps playwright python -m pip check
 
       - name: Run unit tests
         run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/unit
