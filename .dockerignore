@@ -15,3 +15,7 @@ tests/**/*.pyc
 !migrations/**
 migrations/**/__pycache__/
 migrations/**/*.pyc
+!scripts/
+!scripts/**
+scripts/**/__pycache__/
+scripts/**/*.pyc

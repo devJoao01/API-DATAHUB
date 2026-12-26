@@ -59,3 +59,24 @@ def test_same_file_cannot_fill_both_roles(tmp_path: Path) -> None:
     path.write_text("id\n001\n")
     with pytest.raises(ValueError, match="different"):
         LocalFileCollector(tmp_path).collect({"clientes": path, "movimentacoes": path})
+
+
+def test_clients_only_selection_is_accepted(tmp_path: Path) -> None:
+    path = tmp_path / "customers.CSV"
+    path.write_text("id\n001\n")
+    assert LocalFileCollector(tmp_path).collect({"clientes": path}) == {"clientes": path}
+
+
+@pytest.mark.parametrize("roles", [(), ("movimentacoes",), ("clientes", "products")])
+def test_missing_clients_or_unknown_roles_are_rejected(tmp_path: Path, roles) -> None:
+    path = tmp_path / "data.csv"
+    path.write_text("id\n001\n")
+    with pytest.raises(ValueError, match="clientes"):
+        LocalFileCollector(tmp_path).collect({role: path for role in roles})
+
+
+def test_non_csv_client_selection_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "document.pdf"
+    path.write_bytes(b"pdf")
+    with pytest.raises(ValueError, match="CSV"):
+        LocalFileCollector(tmp_path).collect({"clientes": path})

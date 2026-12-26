@@ -1,13 +1,14 @@
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.util.exc import CommandError
-from sqlalchemy import inspect, text
+from sqlalchemy import Connection, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from app.database import create_database
@@ -45,11 +46,12 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 assert inspect(connection).has_table("clients", schema=schema)
                 assert inspect(connection).has_table("client_pending", schema=schema)
                 assert inspect(connection).has_table("import_records", schema=schema)
+                import_id = uuid4()
                 connection.execute(text("""
                     INSERT INTO import_records
                         (id, source_name, content_sha256, status, started_at, total_rows)
                     VALUES (:id, 'example.csv', :digest, 'PROCESSING', now(), 10)
-                """), {"id": uuid4(), "digest": "a" * 64})
+                """), {"id": import_id, "digest": "a" * 64})
                 with pytest.raises(IntegrityError), connection.begin_nested():
                     connection.execute(text("""
                         INSERT INTO import_records
@@ -70,6 +72,8 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 )).one()
                 assert missing.renda_mensal is None and missing.data_cadastro is None
                 assert missing.missing_fields == ["nome", "renda_mensal", "data_cadastro"]
+                _assert_pending_client_constraints(connection, import_id)
+                connection.execute(text("DELETE FROM client_pending"))
                 connection.execute(text("DELETE FROM clients WHERE cliente_id = 'test-missing'"))
 
                 command.downgrade(config, "base")
@@ -84,3 +88,61 @@ def test_upgrade_and_downgrade_in_isolated_schema(tmp_path: Path) -> None:
                 transaction.rollback()
     finally:
         database.close()
+
+
+def _assert_pending_client_constraints(connection: Connection, import_id: UUID) -> None:
+    """Exercise constraints on Alembic-created tables, retaining the outer transaction."""
+    pending_id = uuid4()
+    connection.execute(text("""
+        INSERT INTO client_pending (id, import_id, row_index, source_data, issues)
+        VALUES (:id, :import_id, '12', '{"cliente_id": "duplicate"}'::jsonb,
+                '[{"code": "duplicate_id"}]'::jsonb)
+    """), {"id": pending_id, "import_id": import_id})
+    pending = connection.execute(text("""
+        SELECT status, source_data, issues, created_at, resolved_at, resolved_client_id
+        FROM client_pending WHERE id = :id
+    """), {"id": pending_id}).one()
+    assert pending.status == "PENDING"
+    assert pending.source_data == {"cliente_id": "duplicate"}
+    assert pending.issues == [{"code": "duplicate_id"}]
+    assert pending.created_at is not None
+    assert pending.resolved_at is None
+    assert pending.resolved_client_id is None
+
+    resolved_at = datetime.now(UTC)
+    valid = {
+        "import_id": import_id, "row_index": "13", "status": "PENDING",
+        "resolved_at": None, "resolved_client_id": None,
+    }
+    invalid_cases = [
+        ({"row_index": "12"}, "uq_client_pending_import_row"),
+        ({"status": "INVALID"}, "ck_client_pending_status"),
+        ({"resolved_at": resolved_at}, "ck_client_pending_resolution"),
+        ({"status": "RESOLVED"}, "ck_client_pending_resolution"),
+        ({"import_id": uuid4()}, "client_pending_import_id_fkey"),
+        ({"status": "RESOLVED", "resolved_at": resolved_at,
+          "resolved_client_id": "nonexistent-client"}, "client_pending_resolved_client_id_fkey"),
+    ]
+    insert = text("""
+        INSERT INTO client_pending
+            (id, import_id, row_index, source_data, issues, status, resolved_at, resolved_client_id)
+        VALUES (:id, :import_id, :row_index, '{}'::jsonb, '[]'::jsonb,
+                :status, :resolved_at, :resolved_client_id)
+    """)
+    for overrides, constraint in invalid_cases:
+        with pytest.raises(IntegrityError) as error, connection.begin_nested():
+            connection.execute(insert, {**valid, **overrides, "id": uuid4()})
+        assert error.value.orig.diag.constraint_name == constraint
+
+    connection.execute(text("""
+        UPDATE client_pending
+        SET status = 'RESOLVED', resolved_at = :resolved_at, resolved_client_id = 'test-missing'
+        WHERE id = :id
+    """), {"id": pending_id, "resolved_at": resolved_at})
+    resolved = connection.execute(text("""
+        SELECT status, resolved_at, resolved_client_id FROM client_pending WHERE id = :id
+    """), {"id": pending_id}).one()
+    assert resolved.status == "RESOLVED"
+    assert resolved.resolved_at == resolved_at
+    assert resolved.resolved_client_id == "test-missing"
+    assert connection.scalar(text("SELECT count(*) FROM client_pending")) == 1

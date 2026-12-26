@@ -37,3 +37,6 @@ class PendingClient(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_client_id: Mapped[str | None] = mapped_column(ForeignKey("clients.cliente_id"))
+
+    corrected_data: Mapped[dict | None] = mapped_column(JSONB)
+    resolution_request: Mapped[dict | None] = mapped_column(JSONB)

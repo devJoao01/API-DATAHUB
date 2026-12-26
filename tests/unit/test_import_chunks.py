@@ -2,13 +2,13 @@ from contextlib import closing
 from datetime import date
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pandas as pd
 import pytest
 
 from app.modules.clients import ClientService
-from app.modules.imports import ClientImportService, CsvReader
+from app.modules.imports import ClientImportService, CsvReader, ImportService
 
 REFERENCE_DATE = date(2026, 12, 22)
 CLIENT = {
@@ -54,6 +54,17 @@ def test_invalid_chunk_size_is_rejected(tmp_path: Path, size: object) -> None:
         CsvReader(path, chunk_size=size)
     with pytest.raises(ValueError, match="positive integer"):
         next(ClientImportService().validate_csv(path, chunk_size=size))
+
+
+@pytest.mark.parametrize("size", [0, -1, True, False, 1.5, "2", None])
+def test_import_entry_rejects_invalid_chunk_size_before_io(tmp_path: Path, size: object) -> None:
+    database = Mock()
+    service = ImportService(database)
+    with patch.object(service, "_import_once") as execute:
+        with pytest.raises(ValueError, match="positive integer"):
+            service.import_csv(tmp_path / "not-opened.csv", chunk_size=size)
+    execute.assert_not_called()
+    database.session.assert_not_called()
 
 
 @pytest.mark.parametrize("chunk_size", [1, 2, 3, 20])

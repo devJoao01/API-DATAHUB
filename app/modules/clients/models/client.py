@@ -24,7 +24,7 @@ class Client(Base):
 
     cliente_id: Mapped[str] = mapped_column(Text, primary_key=True)
     tipo_pessoa: Mapped[str] = mapped_column(Text)
-    cpf_cnpj: Mapped[str] = mapped_column(Text)
+    cpf_cnpj: Mapped[str] = mapped_column(Text, index=True)
     nome: Mapped[str] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(Text)
     agencia: Mapped[str] = mapped_column(Text)
