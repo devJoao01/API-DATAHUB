@@ -18,7 +18,7 @@ environment: github-ai-review
 checkout: false
 engine:
   id: pi
-  model: groq/llama-3.3-70b-versatile
+  model: groq/openai/gpt-oss-120b
   model-provider: openai
   model-catalog: false
   bare: true

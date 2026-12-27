@@ -136,7 +136,7 @@ IA no runtime da API.
 
 Configure `GROQ_API_KEY` em **Settings → Environments → github-ai-review →
 Environment secrets** e restrinja esse ambiente à branch `master`, quando o plano
-permitir. O modelo configurado é `groq/llama-3.3-70b-versatile`; confirme sua
+permitir. O modelo configurado é `groq/openai/gpt-oss-120b`; confirme sua
 disponibilidade e os limites na conta Groq. O `.env` local não é carregado pelo
 Actions. A compilação valida a configuração, mas não confirma acesso ao modelo
 nem substitui uma execução real de revisão.
