@@ -143,27 +143,30 @@ nem substitui uma execução real de revisão.
 
 O evento `pull_request_target` analisa PRs abertos ou atualizados do próprio
 repositório para `master`; rascunhos e forks são ignorados. O workflow não faz
-checkout nem executa código do PR. A pipeline de testes continua independente,
+checkout do código do PR nem o executa. A pipeline de testes continua independente,
 com `pull_request` e credenciais temporárias. Os arquivos da automação precisam
 estar na `master` para ativar esse fluxo.
 
-Antes da inferência, uma etapa busca os patches pela API do GitHub e executa
-Gitleaks `8.30.0`, com binário e checksum fixados. Arquivos `.env`, CSVs, fixtures,
-anexos e nomes sensíveis são excluídos; a entrada do agente contém no máximo
-20 arquivos e 12 mil caracteres de patches completos. A revisão informa quando
-a cobertura é parcial. Suspeita de segredo, falha do detector ou mudança do PR
-durante a preparação interrompem a revisão inteira, antes do envio dos patches.
-Essa verificação não garante identificar todo segredo ou dado pessoal.
+O agente consulta os dados e as alterações do PR pelas ferramentas nativas de
+leitura do GitHub MCP. Não há etapa própria em JavaScript para buscar, filtrar ou
+montar patches, nem varredura Gitleaks antes da inferência. Assim, não existe o
+corte anterior de 20 arquivos e 12 mil caracteres, nem a exclusão automática de
+arquivos por extensão e nome. O conteúdo consultado pode ser enviado ao provedor;
+a sanitização e o mascaramento oferecidos pelo framework não equivalem a uma
+verificação de segredos antes desse envio.
 
 O agente tem permissões de leitura e rede limitada pela configuração do `gh-aw`.
-As ferramentas não recebem autorização para executar código do PR ou alterar
-arquivos. O framework oferece comandos seguros por padrão; essa restrição de
-comandos não equivale a uma barreira de acesso a todos os arquivos do runner.
-Uma etapa separada de `safe-outputs` valida e publica no máximo um comentário no
-PR, com o commit analisado, a cobertura e até cinco apontamentos. O agente não
-aprova nem faz merge. A revisão é auxiliar e não deve ser uma verificação
-obrigatória para merge. Consulte também **Actions → Groq agentic PR review** para
-diagnosticar falhas, permissões e limites do provedor.
+O checkout do código do PR, o terminal e a edição de arquivos estão desativados.
+O framework ainda pode obter suas pastas de configuração da branch de base na ativação. A execução permite até
+oito turnos; esse limite não garante que todos os arquivos sejam analisados.
+As instruções exigem informar o commit analisado, a cobertura e eventuais partes
+não revisadas, sem apresentar uma revisão parcial como completa.
+
+Uma etapa separada de `safe-outputs` valida e publica no máximo um comentário em
+português no PR, com o resumo e até cinco apontamentos. O agente não aprova nem
+faz merge. A revisão é auxiliar e não deve ser uma verificação obrigatória para
+merge. Consulte também **Actions → Groq agentic PR review** para diagnosticar
+falhas, permissões e limites do provedor.
 
 A versão utilizada do compilador é `gh-aw v1.4.8`. Ao alterar o Markdown,
 recompile com essa versão e versione o `.lock.yml` junto da alteração:
@@ -175,8 +178,8 @@ gh aw compile ai-review --no-check-update \
 
 O CI recompila e confere se o arquivo gerado está atualizado, sem chamar a IA.
 O detector adicional de ameaças por IA fica desativado: nessa versão, ele ainda
-exige Copilot, mesmo com Pi configurado. Isso não desativa o Gitleaks anterior à
-inferência, o sandbox ou a validação dos comentários pelo `safe-outputs`.
+exige Copilot, mesmo com Pi configurado. O sandbox e a validação dos comentários
+pelo `safe-outputs` continuam ativos.
 
 Mantenha a `master` protegida e revise mudanças na automação. Antes de tornar o repositório público, confira as
 políticas de `pull_request_target` em **Settings → Actions → Policies**, sem
