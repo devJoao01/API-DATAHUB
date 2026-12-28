@@ -1,9 +1,10 @@
-import os
 import secrets
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.settings import get_settings
 
 bearer = HTTPBearer(
     scheme_name="AccessToken", auto_error=False,
@@ -13,7 +14,7 @@ bearer = HTTPBearer(
 
 def _configured_access_token() -> bytes:
     """Load the shared token, rejecting missing or invalid server configuration."""
-    expected = os.environ.get("API_ACCESS_TOKEN", "")
+    expected = get_settings().api_access_token
     if len(expected) < 32 or not expected.isascii() or any(char.isspace() for char in expected):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

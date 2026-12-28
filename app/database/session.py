@@ -1,10 +1,11 @@
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 from fastapi import Request
 from sqlalchemy import URL, Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.settings import get_settings
 
 
 class Database:
@@ -26,8 +27,14 @@ class Database:
 
 
 def get_database_url() -> URL:
-    names = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD")
-    values = {name: os.environ.get(name, "") for name in names}
+    settings = get_settings()
+    values = {
+        "DB_HOST": settings.db_host,
+        "DB_PORT": settings.db_port,
+        "DB_NAME": settings.db_name,
+        "DB_USER": settings.db_user,
+        "DB_PASSWORD": settings.db_password,
+    }
     missing = [name for name, value in values.items() if not value]
     if missing:
         raise ValueError("Missing database environment variables: " + ", ".join(missing))

@@ -16,12 +16,13 @@ from sqlalchemy import create_engine, text
 
 from app.database import Base, Database, create_database, get_database_url
 from app.modules.imports import ImportService
+from app.modules.imports.constants import DEFAULT_IMPORT_CHUNK_SIZE
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, default=1_000_000)
-    parser.add_argument("--chunk-size", type=int, default=50_000)
+    parser.add_argument("--chunk-size", type=int, default=DEFAULT_IMPORT_CHUNK_SIZE)
     arguments = parser.parse_args()
     if arguments.rows <= 0 or arguments.chunk_size <= 0:
         parser.error("--rows and --chunk-size must be positive integers.")
