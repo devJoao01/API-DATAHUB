@@ -377,6 +377,4 @@ Medição local em 25/12/2026, com dados fictícios e 1% de documentos inválido
 | 1.000.000 | 50.000 | 360,054 s | 338,7 MiB | 990.000 | 10.000 |
 
 A medição de 1 milhão serve como referência inicial: começou antes da inclusão do
-índice de busca de documentos; a medição complementar de 100 mil linhas já usa o índice. A máquina também executou verificações durante o
-ensaio; não é uma garantia de latência de produção. Não foram observadas esperas por
-lock nas 3.115 amostras dessa carga. Os schemas de medição foram removidos ao final.
+índice de busca de documentos; a medição complementar de 100 mil linhas já usa o índice.
