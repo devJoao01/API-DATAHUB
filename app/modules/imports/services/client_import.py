@@ -13,6 +13,7 @@ from app.modules.clients import (
     ClientValidationReport,
     ProcessedClientBatch,
 )
+from app.modules.imports.constants import DEFAULT_IMPORT_CHUNK_SIZE
 from app.modules.imports.readers.csv_reader import CsvReader
 
 
@@ -23,7 +24,10 @@ class ClientImportService:
         self._clients = clients if clients is not None else ClientService()
 
     def validate_csv(
-        self, source: str | Path | BinaryIO, *, chunk_size: int = 50_000,
+        self,
+        source: str | Path | BinaryIO,
+        *,
+        chunk_size: int = DEFAULT_IMPORT_CHUNK_SIZE,
         reference_date: date | None = None,
     ) -> Iterator[ClientValidationReport]:
         """Prepare validation reports without database writes."""
@@ -32,7 +36,10 @@ class ClientImportService:
                 yield batch.report
 
     def process_csv(
-        self, source: str | Path | BinaryIO, *, chunk_size: int = 50_000,
+        self,
+        source: str | Path | BinaryIO,
+        *,
+        chunk_size: int = DEFAULT_IMPORT_CHUNK_SIZE,
         reference_date: date | None = None,
     ) -> Iterator[ProcessedClientBatch]:
         """Yield prepared batches without persistence; close on early termination."""
@@ -42,8 +49,13 @@ class ClientImportService:
                     yield self._clients.prepare_batch(chunk, reference_date=effective_date, context=context)
 
     def import_csv(
-        self, source: str | Path | BinaryIO, session: Session, import_id: UUID, *,
-        chunk_size: int = 50_000, reference_date: date | None = None,
+        self,
+        source: str | Path | BinaryIO,
+        session: Session,
+        import_id: UUID,
+        *,
+        chunk_size: int = DEFAULT_IMPORT_CHUNK_SIZE,
+        reference_date: date | None = None,
     ) -> Iterator[ClientValidationReport]:
         """Route each raw batch to clients, without confirming the transaction."""
         with self._open_reader(source, chunk_size, reference_date) as (reader, context, effective_date):

@@ -6,12 +6,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.automations.collectors.file_picker import FilePicker
 from app.modules.automations.collectors.local_files import LocalFileCollector
 from app.modules.imports import persist_clients_csv
+from app.modules.imports.constants import DEFAULT_IMPORT_CHUNK_SIZE
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Select CSV inputs, validate and persist accepted clients.")
     parser.add_argument("--input-dir", required=True, help="Directory containing the CSV files.")
-    parser.add_argument("--chunk-size", type=int, default=50_000, help="Client rows per validation batch.")
+    parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=DEFAULT_IMPORT_CHUNK_SIZE,
+        help="Client rows per validation batch.",
+    )
     parser.add_argument("--include-movements", action="store_true", help="Also select the movements CSV.")
     parser.add_argument("--reprocess", action="store_true", help="Process previously imported contents again using current rules.")
     arguments = parser.parse_args()

@@ -12,3 +12,4 @@ venv/
 htmlcov/
 test-results/
 playwright-report/
+docs/clients-behavior-baseline.md
