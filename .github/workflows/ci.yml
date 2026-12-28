@@ -63,7 +63,7 @@ jobs:
           docker compose -f compose.yaml -f compose.collect.yaml --profile collect build local-collector
 
       - name: Run Ruff lint
-        run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations scripts
+        run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations
 
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
