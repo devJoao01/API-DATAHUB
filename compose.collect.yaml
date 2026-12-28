@@ -8,15 +8,22 @@ services:
       dockerfile: docker/Dockerfile
       target: collector
     command: ["python", "-m", "app.modules.automations.commands.collect_local", "--input-dir", "/input"]
+    cpus: "${COLLECTOR_CPUS:-2.0}"
+    mem_limit: ${COLLECTOR_MEMORY:-2g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-grants:
+        condition: service_completed_successfully
     environment:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
-      DB_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      DB_USER: datahub_collector
+      DB_PASSWORD: ${DB_COLLECTOR_PASSWORD:?Defina DB_COLLECTOR_PASSWORD no arquivo .env}
       DISPLAY: ${DISPLAY:?Uma sessão gráfica é necessária}
       XAUTHORITY: /tmp/collector.xauthority
       NO_AT_BRIDGE: "1"
