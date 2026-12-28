@@ -1,0 +1,7 @@
+services:
+  local-collector:
+    build:
+      cache_from:
+        - type=gha,scope=local-collector
+      cache_to:
+        - type=gha,scope=local-collector,mode=min,ignore-error=true

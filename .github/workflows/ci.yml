@@ -33,6 +33,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Docker Compose
+        uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: v5.7.0
+
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker-container
+
+      - name: Expose GitHub Actions cache runtime
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+
       - name: Generate temporary credentials
         run: |
           python3 - <<'PY'
@@ -47,10 +61,12 @@ jobs:
           PY
 
       - name: Validate Docker Compose configuration
-        run: docker compose --profile tests config --quiet
+        run: docker compose -f compose.yaml -f .github/compose.ci-cache.yaml --profile tests config --quiet
 
       - name: Build API and test images
-        run: docker compose --profile tests build api playwright
+        env:
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+        run: docker compose -f compose.yaml -f .github/compose.ci-cache.yaml --profile tests build --builder "$BUILDX_BUILDER" api playwright
 
       - name: Validate and build local collection image
         env:
@@ -58,9 +74,10 @@ jobs:
           CSV_INPUT_DIR: ${{ runner.temp }}/datahub-csvs
           DISPLAY: ":99"
           XAUTHORITY: ${{ runner.temp }}/datahub.xauthority
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
         run: |
-          docker compose -f compose.yaml -f compose.collect.yaml --profile collect config --quiet
-          docker compose -f compose.yaml -f compose.collect.yaml --profile collect build local-collector
+          docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect config --quiet
+          docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect build --builder "$BUILDX_BUILDER" local-collector
 
       - name: Run Ruff lint
         run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations
@@ -68,8 +85,29 @@ jobs:
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
 
+      - name: Audit API dependencies for known vulnerabilities
+        run: |
+          docker compose run --rm --no-deps \
+            --env DB_PASSWORD= \
+            --env API_ACCESS_TOKEN= \
+            api sh -eu -c '
+            python -m pip install --no-cache-dir --target /tmp/pip-audit "pip-audit==2.10.1"
+            PYTHONPATH=/tmp/pip-audit python -m pip_audit \
+              --path /usr/local/lib/python3.13/site-packages \
+              --strict
+          '
+
+      - name: Prepare test report directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/test-results"
+          sudo chown 1000:1000 "$RUNNER_TEMP/test-results"
+
       - name: Run unit tests
-        run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/unit
+        run: >-
+          docker compose --profile tests run --rm --no-deps
+          -v "$RUNNER_TEMP/test-results:/test-results"
+          playwright python -m pytest -q -p no:cacheprovider
+          --junitxml=/test-results/unit.xml tests/unit
 
       - name: Start API and PostgreSQL
         run: docker compose up -d --wait --wait-timeout 90 api
@@ -80,10 +118,27 @@ jobs:
           docker compose run --rm --no-deps api alembic check
 
       - name: Run PostgreSQL integration tests
-        run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/integration
+        run: >-
+          docker compose --profile tests run --rm --no-deps
+          -v "$RUNNER_TEMP/test-results:/test-results"
+          playwright python -m pytest -q -p no:cacheprovider
+          --junitxml=/test-results/integration.xml tests/integration
 
       - name: Run Playwright API tests
-        run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/e2e
+        run: >-
+          docker compose --profile tests run --rm --no-deps
+          -v "$RUNNER_TEMP/test-results:/test-results"
+          playwright python -m pytest -q -p no:cacheprovider
+          --junitxml=/test-results/e2e.xml tests/e2e
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-junit-reports
+          path: ${{ runner.temp }}/test-results/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Show service logs on failure
         if: failure()
