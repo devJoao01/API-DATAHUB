@@ -69,6 +69,7 @@ VALID_CLIENT = {
         ("nome", None, "required_name"),
         ("email", "ana@@example.com", "invalid_email"),
         ("email", "ana@example", "invalid_email"),
+        ("email", "ana..silva@example.com", "invalid_email"),
         ("agencia", "101", "invalid_agency"),
         ("agencia", "01A1", "invalid_agency"),
         ("agencia", None, "invalid_agency"),
@@ -114,6 +115,7 @@ def test_reports_invalid_field_and_preserves_input(field: str, value: object, co
         {"renda_mensal": "0,00"},
         {"renda_mensal": "999999999999999999999,99"},
         {"email": ""},
+        {"email": "Ana Silva <ana@example.com>"},
         {"status": "SUSPENSO"},
     ],
 )
@@ -123,6 +125,16 @@ def test_accepts_valid_values_and_normalized_comparisons(changes: dict[str, str]
 
     assert validate_clients(dataframe, reference_date=REFERENCE_DATE).empty
     assert_frame_equal(dataframe, original)
+
+
+def test_emailstr_normalizes_display_name_for_client_persistence() -> None:
+    dataframe = pd.DataFrame([{**VALID_CLIENT, "email": "Ana Silva <ana@example.com>"}])
+
+    batch = ClientService().prepare_batch(dataframe, reference_date=REFERENCE_DATE)
+
+    assert batch.dataframe.loc[0, "email"] == "ana@example.com"
+    assert batch.report.corrections_by_field == {"email": 1}
+    assert batch.report.issues == []
 
 
 def test_duplicate_ids_report_all_rows_but_do_not_merge_them() -> None:
@@ -183,5 +195,9 @@ def test_empty_input_has_consistent_report_columns() -> None:
 def test_missing_columns_have_explicit_error_without_values() -> None:
     dataframe = pd.DataFrame([VALID_CLIENT]).drop(columns=["nome", "status"])
 
-    with pytest.raises(ValueError, match="Missing client columns: nome, status"):
+    with pytest.raises(ValueError, match="Missing client columns: nome, status") as validation_error:
         validate_clients(dataframe, reference_date=REFERENCE_DATE)
+    with pytest.raises(ValueError) as header_error:
+        ClientService().require_columns(list(dataframe.columns))
+
+    assert str(header_error.value) == str(validation_error.value)

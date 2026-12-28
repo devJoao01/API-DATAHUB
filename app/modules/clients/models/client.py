@@ -7,6 +7,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.modules.clients.rules.domain_constants import (
+    CLIENT_AGENCY_PATTERN,
+    CLIENT_DOCUMENT_CHECK_SQL,
+    CLIENT_STATUS_CHECK_SQL_VALUES,
+)
 
 
 class Client(Base):
@@ -16,9 +21,9 @@ class Client(Base):
     __table_args__ = (
         CheckConstraint("cliente_id ~ '[^[:space:]]'", name="ck_client_id"),
         CheckConstraint("nome ~ '[^[:space:]]'", name="ck_client_name"),
-        CheckConstraint("(tipo_pessoa = 'PF' AND cpf_cnpj ~ '^[0-9]{11}$') OR (tipo_pessoa = 'PJ' AND cpf_cnpj ~ '^[0-9]{14}$')", name="ck_client_document"),
-        CheckConstraint("agencia ~ '^[0-9]{4}$'", name="ck_client_agency"),
-        CheckConstraint("status IN ('ATIVO', 'INATIVO', 'SUSPENSO')", name="ck_client_status"),
+        CheckConstraint(CLIENT_DOCUMENT_CHECK_SQL, name="ck_client_document"),
+        CheckConstraint(f"agencia ~ '{CLIENT_AGENCY_PATTERN}'", name="ck_client_agency"),
+        CheckConstraint(f"status IN ({CLIENT_STATUS_CHECK_SQL_VALUES})", name="ck_client_status"),
         CheckConstraint("renda_mensal >= 0 AND renda_mensal != 'NaN'::numeric AND renda_mensal != 'Infinity'::numeric", name="ck_client_income"),
     )
 

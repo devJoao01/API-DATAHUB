@@ -2,8 +2,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.modules.clients.rules.domain_constants import (
+    CLIENT_AGENCY_PATTERN,
+    CLIENT_DOCUMENT_PERSISTENCE_PATTERN,
+)
 from app.modules.clients.schemas.client_corrections import MissingClientField
 
 
@@ -16,10 +20,10 @@ class ClientPersistence(BaseModel):
 
     cliente_id: str = Field(min_length=1, pattern=r"\S")
     tipo_pessoa: Literal["PF", "PJ"]
-    cpf_cnpj: str = Field(pattern=r"^(?:[0-9]{11}|[0-9]{14})$", repr=False)
+    cpf_cnpj: str = Field(pattern=CLIENT_DOCUMENT_PERSISTENCE_PATTERN, repr=False)
     nome: str = Field(min_length=1, pattern=r"\S", repr=False)
-    email: str | None = Field(default=None, min_length=1, repr=False)
-    agencia: str = Field(pattern=r"^[0-9]{4}$")
+    email: EmailStr | None = Field(default=None, repr=False)
+    agencia: str = Field(pattern=CLIENT_AGENCY_PATTERN)
     data_cadastro: date | None
     status: Literal["ATIVO", "INATIVO", "SUSPENSO"]
     renda_mensal: Decimal | None = Field(ge=0, repr=False)

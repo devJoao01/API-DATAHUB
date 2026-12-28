@@ -4,6 +4,7 @@ from uuid import UUID
 
 import pandas as pd
 
+from app.modules.clients.rules.domain_constants import CLIENT_OPTIONAL_FIELDS
 from app.modules.clients.schemas.client_persistence import ClientPersistence
 
 
@@ -14,7 +15,7 @@ class ClientPersistenceMapper:
         columns = list(ClientPersistence.model_fields)
         clients = []
         for values in dataframe.loc[:, columns].to_dict(orient="records"):
-            for field in ("email", "data_cadastro", "renda_mensal"):
+            for field in CLIENT_OPTIONAL_FIELDS:
                 if pd.isna(values[field]):
                     values[field] = None
             if values["data_cadastro"] is not None:

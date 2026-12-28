@@ -4,6 +4,17 @@ from decimal import Decimal
 
 import pandas as pd
 
+from app.modules.clients.rules.domain_constants import (
+    CLIENT_AGENCY_DIGITS_PATTERN,
+    CLIENT_MIN_REGISTRATION_DATE,
+    CLIENT_PERSON_TYPES,
+    CLIENT_STATUSES,
+    DOCUMENT_PATTERN_BY_PERSON_TYPE,
+    PERSON_TYPE_COMPANY,
+    PERSON_TYPE_INDIVIDUAL,
+)
+from app.modules.clients.rules.email_validation import normalize_email
+
 
 class ClientRules:
     """Evaluate prepared client columns and return masks on the source index."""
@@ -31,20 +42,22 @@ class ClientRules:
         return identifiers.ne("") & identifiers.duplicated(keep=False)
 
     def invalid_person_type(self) -> pd.Series:
-        return ~self._prepared["tipo_pessoa"].isin(["PF", "PJ"])
+        return ~self._prepared["tipo_pessoa"].isin(CLIENT_PERSON_TYPES)
 
     def valid_document(self) -> pd.Series:
         """Check shape only, without validating CPF/CNPJ check digits."""
         person_type = self._prepared["tipo_pessoa"]
         documents = self._prepared["cpf_cnpj"]
         return (
-            (person_type.eq("PF") & documents.str.fullmatch(r"[0-9]{11}"))
-            | (person_type.eq("PJ") & documents.str.fullmatch(r"[0-9]{14}"))
+            (person_type.eq(PERSON_TYPE_INDIVIDUAL)
+             & documents.str.fullmatch(DOCUMENT_PATTERN_BY_PERSON_TYPE[PERSON_TYPE_INDIVIDUAL]))
+            | (person_type.eq(PERSON_TYPE_COMPANY)
+               & documents.str.fullmatch(DOCUMENT_PATTERN_BY_PERSON_TYPE[PERSON_TYPE_COMPANY]))
         )
 
     def invalid_document(self) -> pd.Series:
         return self._prepared["cpf_cnpj"].eq("") | (
-            self._prepared["tipo_pessoa"].isin(["PF", "PJ"]) & ~self.valid_document()
+            self._prepared["tipo_pessoa"].isin(CLIENT_PERSON_TYPES) & ~self.valid_document()
         )
 
     def conflicting_document(self) -> pd.Series:
@@ -64,24 +77,26 @@ class ClientRules:
     def invalid_email(self) -> pd.Series:
         """Check nonempty email syntax only, not address existence."""
         emails = self._prepared["email"]
-        return emails.notna() & emails.ne("") & ~emails.str.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+        return emails.notna() & emails.ne("") & emails.map(
+            lambda value: normalize_email(value) is None
+        )
 
     def invalid_agency(self) -> pd.Series:
-        return ~self._prepared["agencia"].str.fullmatch(r"[0-9]{4}")
+        return ~self._prepared["agencia"].str.fullmatch(CLIENT_AGENCY_DIGITS_PATTERN)
 
     def invalid_registration_date(self) -> pd.Series:
-        """Require ISO dates between 2022-01-01 and the reference date."""
+        """Require ISO dates from the domain minimum through the reference date."""
         values = self._prepared["data_cadastro"]
         iso_format = values.str.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
         dates = pd.to_datetime(values.where(iso_format), format="%Y-%m-%d", errors="coerce")
         return values.notna() & (
             dates.isna()
-            | dates.lt(pd.Timestamp("2022-01-01"))
+            | dates.lt(pd.Timestamp(CLIENT_MIN_REGISTRATION_DATE))
             | dates.gt(pd.Timestamp(self._reference_date))
         )
 
     def invalid_status(self) -> pd.Series:
-        return ~self._prepared["status"].isin(["ATIVO", "INATIVO", "SUSPENSO"])
+        return ~self._prepared["status"].isin(CLIENT_STATUSES)
 
     def invalid_income(self) -> pd.Series:
         """Require nonnegative comma-decimal amounts without thousands separators."""

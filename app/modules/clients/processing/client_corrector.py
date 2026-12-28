@@ -5,6 +5,10 @@ import pandas as pd
 
 from app.modules.clients.processing.client_normalizer import ClientNormalizer
 from app.modules.clients.rules.client_rules import ClientRules
+from app.modules.clients.rules.domain_constants import (
+    CLIENT_MISSING_NAME_PLACEHOLDER,
+    CLIENT_OPTIONAL_FIELDS,
+)
 
 
 @dataclass
@@ -30,13 +34,13 @@ class ClientCorrector:
         prepared = self._normalizer.normalize(dataframe)
         rules = ClientRules(prepared, reference_date=reference_date)
         missing = pd.DataFrame({
-            "nome": prepared["nome"].isin(["", "Não informado"]),
+            "nome": prepared["nome"].isin(["", CLIENT_MISSING_NAME_PLACEHOLDER]),
             "email": prepared["email"].eq("") | rules.invalid_email(),
             "renda_mensal": prepared["renda_mensal"].eq("") | rules.invalid_income(),
             "data_cadastro": prepared["data_cadastro"].eq("") | rules.invalid_registration_date(),
         }, index=dataframe.index)
-        prepared.loc[missing["nome"], "nome"] = "Não informado"
-        for field in ("email", "renda_mensal", "data_cadastro"):
+        prepared.loc[missing["nome"], "nome"] = CLIENT_MISSING_NAME_PLACEHOLDER
+        for field in CLIENT_OPTIONAL_FIELDS:
             prepared.loc[missing[field], field] = pd.NA
         received = dataframe.loc[:, prepared.columns].astype("string")
         changed = received.fillna("").ne(prepared.fillna("")) | received.isna().ne(prepared.isna())

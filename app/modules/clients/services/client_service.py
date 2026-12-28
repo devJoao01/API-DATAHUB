@@ -19,6 +19,12 @@ from app.modules.clients.processing.pending_client_mapper import PendingClientMa
 from app.modules.clients.repositories.clients import ClientRepository
 from app.modules.clients.repositories.pending_clients import PendingClientRepository
 from app.modules.clients.rules.client_rules import ClientRules
+from app.modules.clients.rules.domain_constants import (
+    CLIENT_AGENCY_EXPECTED_MESSAGE,
+    CLIENT_DOCUMENT_EXPECTED_MESSAGE,
+    CLIENT_PERSON_TYPE_EXPECTED_MESSAGE,
+    CLIENT_STATUS_EXPECTED_MESSAGE,
+)
 from app.modules.clients.schemas.client_validation import (
     ClientValidationIssue,
     ClientValidationReport,
@@ -58,9 +64,7 @@ class ClientService:
         return self.prepare_batch(dataframe, reference_date=reference_date, context=context).report
 
     def require_columns(self, columns: list[str]) -> None:
-        missing = sorted(set(CLIENT_COLUMNS) - set(columns))
-        if missing:
-            raise ValueError("Missing client columns: " + ", ".join(missing))
+        self._normalizer.require_columns(columns, CLIENT_COLUMNS)
 
     def new_context(self) -> ClientValidationContext:
         return ClientValidationContext()
@@ -152,13 +156,13 @@ class ClientService:
         checks = (
             ("cliente_id", "required_id", "Client ID is required.", rules.missing_id),
             ("cliente_id", "duplicate_id", "Client ID must be unique.", rules.duplicate_id),
-            ("tipo_pessoa", "invalid_person_type", "Expected PF or PJ.", rules.invalid_person_type),
-            ("cpf_cnpj", "invalid_document", "Expected 11 digits for PF or 14 for PJ.", rules.invalid_document),
+            ("tipo_pessoa", "invalid_person_type", CLIENT_PERSON_TYPE_EXPECTED_MESSAGE, rules.invalid_person_type),
+            ("cpf_cnpj", "invalid_document", CLIENT_DOCUMENT_EXPECTED_MESSAGE, rules.invalid_document),
             ("cpf_cnpj", "conflicting_document", "Document belongs to different client IDs.", rules.conflicting_document),
             ("nome", "required_name", "Client name is required.", rules.missing_name),
             ("email", "invalid_email", "Email format is invalid.", rules.invalid_email),
-            ("agencia", "invalid_agency", "Agency must contain four digits.", rules.invalid_agency),
-            ("status", "invalid_status", "Expected ATIVO, INATIVO or SUSPENSO.", rules.invalid_status),
+            ("agencia", "invalid_agency", CLIENT_AGENCY_EXPECTED_MESSAGE, rules.invalid_agency),
+            ("status", "invalid_status", CLIENT_STATUS_EXPECTED_MESSAGE, rules.invalid_status),
             ("renda_mensal", "invalid_income", "Income must be a nonnegative comma-decimal amount.", rules.invalid_income),
             ("data_cadastro", "invalid_registration_date", "Registration date must be valid ISO format within the allowed period.", rules.invalid_registration_date),
         )
