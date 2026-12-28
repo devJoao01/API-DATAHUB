@@ -33,6 +33,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Docker Compose
+        uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: v5.7.0
+
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker-container
+
+      - name: Expose GitHub Actions cache runtime
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+
       - name: Generate temporary credentials
         run: |
           python3 - <<'PY'
@@ -47,10 +61,12 @@ jobs:
           PY
 
       - name: Validate Docker Compose configuration
-        run: docker compose --profile tests config --quiet
+        run: docker compose -f compose.yaml -f .github/compose.ci-cache.yaml --profile tests config --quiet
 
       - name: Build API and test images
-        run: docker compose --profile tests build api playwright
+        env:
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+        run: docker compose -f compose.yaml -f .github/compose.ci-cache.yaml --profile tests build --builder "$BUILDX_BUILDER" api playwright
 
       - name: Validate and build local collection image
         env:
@@ -58,9 +74,10 @@ jobs:
           CSV_INPUT_DIR: ${{ runner.temp }}/datahub-csvs
           DISPLAY: ":99"
           XAUTHORITY: ${{ runner.temp }}/datahub.xauthority
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
         run: |
-          docker compose -f compose.yaml -f compose.collect.yaml --profile collect config --quiet
-          docker compose -f compose.yaml -f compose.collect.yaml --profile collect build local-collector
+          docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect config --quiet
+          docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect build --builder "$BUILDX_BUILDER" local-collector
 
       - name: Run Ruff lint
         run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations
