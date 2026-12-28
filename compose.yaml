@@ -11,6 +11,7 @@ services:
   api:
     build:
       context: .
+      dockerfile: docker/Dockerfile
     restart: unless-stopped
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     ports:
@@ -34,6 +35,7 @@ services:
     profiles: ["tools"]
     build:
       context: .
+      dockerfile: docker/Dockerfile
     command: ["alembic", "upgrade", "head"]
     environment: *database_environment
     volumes:
@@ -86,7 +88,7 @@ services:
     profiles: ["tests"]
     build:
       context: .
-      dockerfile: Dockerfile.playwright
+      dockerfile: docker/Dockerfile.playwright
     environment:
       API_BASE_URL: http://api:8000
       API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:-}
