@@ -1,13 +1,13 @@
 from pathlib import Path
 
 
-class LocalFileCollector:
-    """Validate the selected CSV inputs without modifying or processing files."""
+class SelectedInputValidator:
+    """Check selected CSV paths without reading or processing their contents."""
 
     def __init__(self, input_directory: str | Path) -> None:
         self._input_directory = Path(input_directory)
 
-    def collect(self, selected: dict[str, Path]) -> dict[str, Path]:
+    def validate(self, selected: dict[str, Path]) -> dict[str, Path]:
         directory = self._input_directory.resolve(strict=True)
         if not directory.is_dir():
             raise NotADirectoryError("The configured CSV input must be a directory.")

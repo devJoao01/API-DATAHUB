@@ -5,12 +5,14 @@ from typing import BinaryIO
 
 import pandas as pd
 
+from app.modules.imports.constants import DEFAULT_IMPORT_CHUNK_SIZE
+
 
 class CsvReader:
     """Read CSV batches, owning local files and borrowing seekable binary streams."""
 
     def __init__(
-        self, source: str | Path | BinaryIO, *, chunk_size: int = 50_000
+        self, source: str | Path | BinaryIO, *, chunk_size: int = DEFAULT_IMPORT_CHUNK_SIZE
     ) -> None:
         if type(chunk_size) is not int or chunk_size <= 0:
             raise ValueError("chunk_size must be a positive integer.")

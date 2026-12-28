@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.database import Database, create_database
 from app.modules.clients import ClientService, ClientValidationSummary
-from app.modules.imports.constants import RULES_VERSION
+from app.modules.imports.constants import DEFAULT_IMPORT_CHUNK_SIZE, RULES_VERSION
 from app.modules.imports.models.import_attempt import ImportAttempt
 from app.modules.imports.repositories.import_records import (
     ImportRepository,
@@ -46,7 +46,7 @@ class ImportService:
         self._reader = ClientImportService(self._clients)
 
     def import_csv(
-        self, source: str | Path, *, chunk_size: int = 50_000, reprocess: bool = False,
+        self, source: str | Path, *, chunk_size: int = DEFAULT_IMPORT_CHUNK_SIZE, reprocess: bool = False,
     ) -> ImportResult:
         if type(chunk_size) is not int or chunk_size <= 0:
             raise ValueError("chunk_size must be a positive integer.")
@@ -154,7 +154,7 @@ class ImportService:
 
 
 def persist_clients_csv(
-    source: str | Path, *, chunk_size: int = 50_000, reprocess: bool = False,
+    source: str | Path, *, chunk_size: int = DEFAULT_IMPORT_CHUNK_SIZE, reprocess: bool = False,
 ) -> ImportResult:
     database = create_database()
     try:
