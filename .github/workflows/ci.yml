@@ -79,6 +79,52 @@ jobs:
           docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect config --quiet
           docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect build --builder "$BUILDX_BUILDER" local-collector
 
+      - name: Prepare Trivy report directory
+        run: mkdir -p "$RUNNER_TEMP/trivy-reports"
+
+      - name: Scan API image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: api-datahub-ci-api
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/api-image.json
+          exit-code: "0"
+
+      - name: Scan Playwright image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: api-datahub-ci-playwright
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/playwright-image.json
+          exit-code: "0"
+
+      - name: Scan collector image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: api-datahub-collector:local
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/collector-image.json
+          exit-code: "0"
+
+      - name: Scan Docker and Compose configuration with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig,secret
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/config.json
+          exit-code: "0"
+
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-reports
+          path: ${{ runner.temp }}/trivy-reports/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Run Ruff lint
         run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations
 
