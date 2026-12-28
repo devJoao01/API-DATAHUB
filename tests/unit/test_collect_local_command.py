@@ -61,6 +61,7 @@ def test_command_delegates_persistence_and_renders_result(tmp_path, monkeypatch,
     assert summary["clients"]["incomplete_rows"] == 1
     assert summary["clients"]["missing_by_field"] == {"nome": 1, "email": 1}
     assert summary["movements"]["status"] == "not_validated"
+    assert summary["movements"]["processed"] is False
     assert summary["persisted"] is True
     assert summary["reused"] is False
     persist_result.assert_called_once_with(files["clientes"], chunk_size=1)
@@ -101,7 +102,7 @@ def test_command_defaults_to_clients_only(tmp_path, monkeypatch, capsys, persist
     picker.assert_called_once_with(str(tmp_path))
     output = json.loads(capsys.readouterr().out)
     assert set(output["files"]) == {"clientes"}
-    assert output["movements"] == {"status": "not_validated"}
+    assert output["movements"] == {"status": "not_validated", "processed": False}
     persist_result.assert_called_once_with(files["clientes"], chunk_size=50_000)
 
 
@@ -114,4 +115,32 @@ def test_command_can_include_movements_and_reprocess(tmp_path, monkeypatch, caps
         main()
     picker.assert_called_once_with(str(tmp_path), include_movements=True)
     persist_result.assert_called_once_with(files["clientes"], chunk_size=50_000, reprocess=True)
-    assert set(json.loads(capsys.readouterr().out)["files"]) == {"clientes", "movimentacoes"}
+    summary = json.loads(capsys.readouterr().out)
+    assert set(summary["files"]) == {"clientes", "movimentacoes"}
+    assert summary["movements"] == {"status": "not_validated", "processed": False}
+
+
+@pytest.mark.parametrize("chunk_size", ["0", "-1"])
+def test_invalid_chunk_size_is_rejected_before_picker_or_persistence(
+    tmp_path, monkeypatch, capsys, chunk_size
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["collect", "--input-dir", str(tmp_path), "--chunk-size", chunk_size])
+    with patch("app.modules.automations.commands.collect_local.FilePicker.select") as picker, patch(
+        "app.modules.automations.commands.collect_local.persist_clients_csv"
+    ) as persist, pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    picker.assert_not_called()
+    persist.assert_not_called()
+    assert "--chunk-size must be a positive integer" in capsys.readouterr().err
+
+
+def test_non_integer_chunk_size_is_rejected_by_argparse(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sys, "argv", ["collect", "--input-dir", str(tmp_path), "--chunk-size", "many"])
+    with patch("app.modules.automations.commands.collect_local.FilePicker.select") as picker, pytest.raises(
+        SystemExit
+    ) as error:
+        main()
+    assert error.value.code == 2
+    picker.assert_not_called()
+    assert "invalid int value" in capsys.readouterr().err

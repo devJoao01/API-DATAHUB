@@ -93,7 +93,7 @@ make collect COLLECT_ARGS="--include-movements"
 make collect COLLECT_ARGS="--reprocess"
 ```
 
-`--include-movements` abre também a seleção de movimentações; os arquivos devem ser diferentes. `--reprocess` cria uma nova execução mesmo quando o conteúdo já foi recebido.
+`--include-movements` abre também a seleção de movimentações e verifica o caminho; esse arquivo não é validado nem processado. Os arquivos selecionados devem ser diferentes. `--reprocess` cria uma nova execução mesmo quando o conteúdo já foi recebido.
 
 Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil registros, incluindo conflitos entre lotes. O terminal apresenta os caminhos, as quantidades de registros válidos e rejeitados e as inconsistências agrupadas por motivo, sem exibir os valores dos registros. Um registro pode ter mais de uma inconsistência. Movimentações ainda não são validadas. Os clientes aceitos, as pendências e o resumo são salvos no PostgreSQL. Clientes existentes são atualizados pelo `cliente_id`; os rejeitados ficam em `client_pending`, separados do cadastro de clientes. A integração com Power BI é uma etapa futura.
 
