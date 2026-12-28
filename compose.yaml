@@ -4,51 +4,113 @@ x-database-environment: &database_environment
   DB_HOST: postgres
   DB_PORT: "5432"
   DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
-  DB_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
-  DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+
+x-logging: &default_logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   api:
+    image: ${API_IMAGE:-api-datahub-api:local}
     build:
       context: .
       dockerfile: docker/Dockerfile
     restart: unless-stopped
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    cpus: "${API_CPUS:-1.0}"
+    mem_limit: ${API_MEMORY:-512m}
+    logging: *default_logging
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
-    volumes:
-      - ./app:/app/app:ro
     environment:
       <<: *database_environment
+      DB_USER: datahub_api
+      DB_PASSWORD: ${DB_API_PASSWORD:?Defina DB_API_PASSWORD no arquivo .env}
       API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:-}
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-grants:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5)"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
       start_period: 10s
 
   migrations:
-    profiles: ["tools"]
+    image: ${API_IMAGE:-api-datahub-api:local}
     build:
       context: .
       dockerfile: docker/Dockerfile
     command: ["alembic", "upgrade", "head"]
-    environment: *database_environment
+    cpus: "1.0"
+    mem_limit: 512m
+    logging: *default_logging
+    environment:
+      <<: *database_environment
+      DB_USER: datahub_migrations
+      DB_PASSWORD: ${DB_MIGRATIONS_PASSWORD:?Defina DB_MIGRATIONS_PASSWORD no arquivo .env}
+    depends_on:
+      db-provision:
+        condition: service_completed_successfully
+
+  db-provision:
+    image: postgres:17-bookworm
+    command:
+      - psql
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --host=postgres
+      - --username=${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      - --dbname=${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      - --file=/provision/provision-roles.sql
+    cpus: "0.5"
+    mem_limit: 256m
+    logging: *default_logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?Defina DB_API_PASSWORD no arquivo .env}
+      DB_MIGRATIONS_PASSWORD: ${DB_MIGRATIONS_PASSWORD:?Defina DB_MIGRATIONS_PASSWORD no arquivo .env}
+      DB_COLLECTOR_PASSWORD: ${DB_COLLECTOR_PASSWORD:?Defina DB_COLLECTOR_PASSWORD no arquivo .env}
+      DB_BI_PASSWORD: ${DB_BI_PASSWORD:?Defina DB_BI_PASSWORD no arquivo .env}
     volumes:
-      - ./app:/app/app:ro
-      - ./alembic.ini:/app/alembic.ini:ro
-      - ./migrations:/app/migrations
+      - ./docker/postgres/provision-roles.sql:/provision/provision-roles.sql:ro
     depends_on:
       postgres:
         condition: service_healthy
 
+  db-grants:
+    image: postgres:17-bookworm
+    command:
+      - psql
+      - --no-psqlrc
+      - --quiet
+      - --set=ON_ERROR_STOP=1
+      - --host=postgres
+      - --username=datahub_migrations
+      - --dbname=${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      - --file=/provision/grant-application-access.sql
+    cpus: "0.5"
+    mem_limit: 256m
+    logging: *default_logging
+    environment:
+      PGPASSWORD: ${DB_MIGRATIONS_PASSWORD:?Defina DB_MIGRATIONS_PASSWORD no arquivo .env}
+    volumes:
+      - ./docker/postgres/grant-application-access.sql:/provision/grant-application-access.sql:ro
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+
   postgres:
     image: postgres:17-bookworm
     restart: unless-stopped
+    cpus: "${POSTGRES_CPUS:-1.0}"
+    mem_limit: ${POSTGRES_MEMORY:-1g}
+    logging: *default_logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
       POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
@@ -64,43 +126,23 @@ services:
       retries: 10
       start_period: 10s
 
-  pgadmin:
-    image: dpage/pgadmin4:9.20
-    restart: unless-stopped
-    environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?Defina PGADMIN_DEFAULT_EMAIL no arquivo .env}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?Defina PGADMIN_DEFAULT_PASSWORD no arquivo .env}
-    ports:
-      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
-    volumes:
-      - pgadmin_data:/var/lib/pgadmin
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "/venv/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1/misc/ping', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 40s
-
   playwright:
     profiles: ["tests"]
     build:
       context: .
       dockerfile: docker/Dockerfile.playwright
+    cpus: "1.0"
+    mem_limit: 1g
+    logging: *default_logging
     environment:
       API_BASE_URL: http://api:8000
       API_ACCESS_TOKEN: ${API_ACCESS_TOKEN:-}
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
-      DB_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      <<: *database_environment
+      DB_USER: datahub_migrations
+      DB_PASSWORD: ${DB_MIGRATIONS_PASSWORD:?Defina DB_MIGRATIONS_PASSWORD no arquivo .env}
     depends_on:
       api:
         condition: service_healthy
 
 volumes:
   postgres_data:
-  pgadmin_data:

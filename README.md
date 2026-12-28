@@ -33,7 +33,10 @@ Na raiz do projeto, copie a configuração:
 cp .env.example .env
 ```
 
-Preencha `POSTGRES_PASSWORD` e `PGADMIN_DEFAULT_PASSWORD` com senhas diferentes.
+Preencha `POSTGRES_PASSWORD`, `DB_API_PASSWORD`, `DB_MIGRATIONS_PASSWORD`,
+`DB_COLLECTOR_PASSWORD` e `DB_BI_PASSWORD` com senhas diferentes. A primeira
+pertence à conta administrativa definida em `POSTGRES_USER`; as outras são
+usadas pelos logins de aplicação, migrações, coleta e BI.
 
 Inicie os serviços:
 
@@ -41,16 +44,33 @@ Inicie os serviços:
 docker compose up -d --build --wait
 ```
 
+O Compose aguarda o PostgreSQL, provisiona os logins, aplica as migrações e
+concede os acessos antes de iniciar a API. A API usa o código da imagem, sem
+recarregamento ou montagem do código local. Para desenvolver com reload:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait api
+```
+
+Após o primeiro build, `make dev` inicia esse mesmo ambiente. O pgAdmin é
+opcional: execute `make dev-admin` quando precisar dele. O arquivo de
+desenvolvimento exige `PGADMIN_DEFAULT_EMAIL` e `PGADMIN_DEFAULT_PASSWORD`
+preenchidos para validar sua configuração, mesmo quando o perfil `admin` não é
+iniciado; o Compose base e o CI dispensam essas variáveis.
+
 ## Acessos
 
 | Serviço | Endereço |
 | --- | --- |
 | Documentação da API | http://localhost:8000/docs |
 | Saúde da API | http://localhost:8000/health |
+| Prontidão da API e banco | http://localhost:8000/ready |
 | pgAdmin | http://localhost:5050 |
 | PostgreSQL no host | `localhost:5434` |
 
-As portas podem ser alteradas no `.env`. O endpoint `/health` verifica apenas a API.
+As portas podem ser alteradas no `.env`. `/health` verifica apenas a API;
+`/ready` consulta o banco e verifica o esquema necessário, retornando 503
+quando indisponível. O healthcheck do container usa `/ready`.
 
 Entre no pgAdmin com `PGADMIN_DEFAULT_EMAIL` e `PGADMIN_DEFAULT_PASSWORD`. Para registrar a conexão com o banco, use:
 
@@ -61,6 +81,11 @@ Entre no pgAdmin com `PGADMIN_DEFAULT_EMAIL` e `PGADMIN_DEFAULT_PASSWORD`. Para 
 | Banco | `POSTGRES_DB` do `.env` |
 | Usuário | `POSTGRES_USER` do `.env` |
 | Senha | `POSTGRES_PASSWORD` do `.env` |
+
+Use a conta administrativa apenas para administração. A API conecta como
+`datahub_api`, a coleta como `datahub_collector` e o Alembic como
+`datahub_migrations`, sem superusuário. `datahub_bi` recebe leitura das views,
+sem acesso direto às tabelas. As senhas correspondem aos respectivos `DB_*_PASSWORD`.
 
 ## Funcionamento
 
@@ -99,15 +124,18 @@ Após a seleção, o sistema valida clientes com Pandas em lotes de 50 mil regis
 
 ## Migrações
 
-Aplique as migrações disponíveis e consulte a versão do banco:
+O startup aplica as migrações automaticamente. Para reaplicar o fluxo de
+provisionamento, migrações e concessão de acessos, ou consultar a versão:
 
 ```bash
-docker compose --profile tools run --build --rm migrations
-docker compose --profile tools run --rm migrations alembic current
+docker compose up -d --build --force-recreate --wait api
+docker compose run --rm --no-deps migrations alembic current
 ```
 
-As migrações não são aplicadas automaticamente ao iniciar a API. O downgrade das
-gerações de reprocessamento é recusado quando há mais de uma geração do mesmo
+O provisionamento também atende volumes já inicializados e não depende de
+`docker-entrypoint-initdb.d`. Reaplique os grants após qualquer migração manual.
+Para isso, execute `docker compose run --rm --no-deps db-grants` após o Alembic.
+O downgrade das gerações de reprocessamento é recusado quando há mais de uma geração do mesmo
 conteúdo, evitando descartar o histórico silenciosamente.
 
 ## Testes e qualidade
@@ -124,7 +152,16 @@ Execute o lint:
 docker compose --profile tests run --build --rm --no-deps playwright ruff check --no-cache app tests migrations
 ```
 
-O GitHub Actions executa em pushes e pull requests para `master`, ou manualmente. A pipeline valida os arquivos Compose, constrói as imagens, verifica dependências, lint, migrações e testes. Usa um banco temporário, não abre o seletor gráfico e não faz deploy.
+O GitHub Actions executa em pushes e pull requests para `master`, ou manualmente.
+A pipeline valida os arquivos Compose, constrói as imagens, verifica dependências,
+lint, migrações e testes. Testa o código das imagens sem bind mount da aplicação e
+usa um banco temporário com senhas próprias por login. Não abre o seletor gráfico
+e não faz deploy. O cache BuildKit mantém escopos separados para API, testes e
+coletor; o ganho depende das camadas reutilizadas em cada execução.
+
+O Trivy gera relatórios informativos de vulnerabilidades das imagens e de
+configuração/segredos. Achados não bloqueiam nesta etapa; falhas de execução do
+scanner continuam sendo erros. Os relatórios ficam como artefatos por sete dias.
 
 ## Operação local
 
@@ -134,9 +171,22 @@ docker compose logs -f    # Acompanhar logs
 docker compose down       # Parar os serviços
 ```
 
-Alterações no código da API têm recarregamento automático. Após alterar dependências, Dockerfiles ou testes, reconstrua as imagens com `--build`.
+No ambiente de desenvolvimento, alterações no código da API têm recarregamento
+automático. No Compose base, reconstrua a imagem após alterar o código. Após
+alterar dependências, Dockerfiles ou testes, reconstrua as imagens com `--build`.
 
-Os volumes preservam os dados ao parar os serviços. Usar `down --volumes` apaga os dados persistidos. Alterar senhas no `.env` não atualiza automaticamente as credenciais de volumes já inicializados.
+Os volumes preservam os dados ao parar os serviços. Usar `down --volumes` apaga
+os dados persistidos. A senha administrativa de um volume existente precisa ser
+alterada no PostgreSQL antes de atualizar `POSTGRES_PASSWORD`. As senhas das roles
+`datahub_*` são reaplicadas pelo provisionamento; ao alterá-las, execute novamente
+o fluxo de provisionamento e recrie os serviços consumidores. Não use nomes das
+roles `datahub_*` como `POSTGRES_USER` administrativo.
+
+API, PostgreSQL, migrações, testes e coletor possuem limites de CPU e memória.
+Os tetos iniciais da API, PostgreSQL e coletor podem ser ajustados pelas variáveis
+`*_CPUS` e `*_MEMORY` de `.env.example`; meça as importações com `docker stats`
+antes de escolher valores definitivos. Os logs de cada container usam `json-file`
+com rotação em três arquivos de até 10 MB cada.
 
 Os logs possuem mascaramento de padrões sensíveis e ocultam query strings nos acessos. Essa proteção não substitui o cuidado de evitar registrar dados pessoais e segredos.
 
@@ -155,16 +205,15 @@ Nas futuras rotas protegidas, envie `Authorization: Bearer <token>`.
 Token ausente ou inválido retorna 401; configuração ausente ou inválida retorna 503.
 
 A consulta `GET /imports/validations/{result_id}` exige o token.
-`/health` e a documentação continuam públicos. Não há login, usuários ou permissões
+`/health`, `/ready` e a documentação continuam públicos. Não há login, usuários ou permissões
 individuais nesta etapa; o token concede um acesso compartilhado. Fora do ambiente
 local, utilize HTTPS.
 
 ## Consultar resultados de validação
 
-Aplique as migrations antes de executar a coleta:
+Execute a coleta; suas dependências aguardam as migrações e os grants:
 
 ```bash
-docker compose --profile tools run --build --rm migrations
 make collect
 ```
 

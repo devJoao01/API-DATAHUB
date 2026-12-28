@@ -21,11 +21,12 @@ jobs:
     timeout-minutes: 20
     env:
       COMPOSE_PROJECT_NAME: api-datahub-ci
+      API_IMAGE: api-datahub-ci-api
+      COLLECT_IMAGE: api-datahub-ci-collector:ci
       API_PORT: "0"
       POSTGRES_PORT: "0"
       POSTGRES_DB: datahub_ci
       POSTGRES_USER: datahub_ci
-      PGADMIN_DEFAULT_EMAIL: ci@example.com
 
     steps:
       - name: Check out repository
@@ -54,7 +55,14 @@ jobs:
           import secrets
 
           with open(os.environ["GITHUB_ENV"], "a") as environment:
-              for name in ("POSTGRES_PASSWORD", "PGADMIN_DEFAULT_PASSWORD", "API_ACCESS_TOKEN"):
+              for name in (
+                  "POSTGRES_PASSWORD",
+                  "API_ACCESS_TOKEN",
+                  "DB_API_PASSWORD",
+                  "DB_MIGRATIONS_PASSWORD",
+                  "DB_COLLECTOR_PASSWORD",
+                  "DB_BI_PASSWORD",
+              ):
                   value = secrets.token_hex(24)
                   print(f"::add-mask::{value}")
                   environment.write(f"{name}={value}\n")
@@ -78,6 +86,52 @@ jobs:
         run: |
           docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect config --quiet
           docker compose -f compose.yaml -f compose.collect.yaml -f .github/compose.collect-ci-cache.yaml --profile collect build --builder "$BUILDX_BUILDER" local-collector
+
+      - name: Prepare Trivy report directory
+        run: mkdir -p "$RUNNER_TEMP/trivy-reports"
+
+      - name: Scan API image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: api-datahub-ci-api
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/api-image.json
+          exit-code: "0"
+
+      - name: Scan Playwright image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: api-datahub-ci-playwright
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/playwright-image.json
+          exit-code: "0"
+
+      - name: Scan collector image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: api-datahub-ci-collector:ci
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/collector-image.json
+          exit-code: "0"
+
+      - name: Scan Docker and Compose configuration with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig,secret
+          format: json
+          output: ${{ runner.temp }}/trivy-reports/config.json
+          exit-code: "0"
+
+      - name: Upload Trivy reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-reports
+          path: ${{ runner.temp }}/trivy-reports/*.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Run Ruff lint
         run: docker compose --profile tests run --rm --no-deps playwright ruff check --no-cache app tests migrations
@@ -109,17 +163,18 @@ jobs:
           playwright python -m pytest -q -p no:cacheprovider
           --junitxml=/test-results/unit.xml tests/unit
 
-      - name: Start API and PostgreSQL
+      - name: Provision database, migrate and start API
         run: docker compose up -d --wait --wait-timeout 90 api
 
       - name: Validate Alembic migrations
-        run: |
-          docker compose run --rm --no-deps api alembic upgrade head
-          docker compose run --rm --no-deps api alembic check
+        run: docker compose run --rm --no-deps migrations alembic check
 
       - name: Run PostgreSQL integration tests
         run: >-
           docker compose --profile tests run --rm --no-deps
+          --env DB_API_PASSWORD
+          --env DB_COLLECTOR_PASSWORD
+          --env DB_BI_PASSWORD
           -v "$RUNNER_TEMP/test-results:/test-results"
           playwright python -m pytest -q -p no:cacheprovider
           --junitxml=/test-results/integration.xml tests/integration
@@ -142,7 +197,7 @@ jobs:
 
       - name: Show service logs on failure
         if: failure()
-        run: docker compose logs --no-color --tail 200 api postgres
+        run: docker compose logs --no-color --tail 200 api postgres db-provision migrations db-grants
 
       - name: Remove CI containers and volumes
         if: always()
