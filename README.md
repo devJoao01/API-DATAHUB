@@ -354,19 +354,6 @@ WHERE status = 'PENDING' GROUP BY reason;
 
 As views preparam a consulta pelo BI; nenhum dashboard ou conexão de Power BI é criado automaticamente.
 
-### Medição de desempenho
-
-```bash
-make benchmark BENCHMARK_ROWS=1000000 BENCHMARK_CHUNK_SIZE=50000
-```
-
-O comando gera dados fictícios, mede uma importação e remove o schema de benchmark
-no mesmo PostgreSQL configurado. Não altera cadastros existentes. A saída informa
-tempo, linhas por segundo, pico de RSS do processo e amostras de espera por lock.
-O tempo exclui geração do CSV e criação do schema; RSS inclui a vida do processo.
-A amostragem a cada 100 ms pode não capturar locks curtos. Sem outro importador, o
-teste não estima contenção de produção. Interrupção forçada pode exigir remover
-manualmente o schema `benchmark_*` criado pela execução.
 
 Medição local em 25/12/2026, com dados fictícios e 1% de documentos inválidos:
 
