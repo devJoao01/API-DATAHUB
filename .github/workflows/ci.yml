@@ -68,6 +68,18 @@ jobs:
       - name: Check API dependencies
         run: docker compose run --rm --no-deps api python -m pip check
 
+      - name: Audit API dependencies for known vulnerabilities
+        run: |
+          docker compose run --rm --no-deps \
+            --env DB_PASSWORD= \
+            --env API_ACCESS_TOKEN= \
+            api sh -eu -c '
+            python -m pip install --no-cache-dir --target /tmp/pip-audit "pip-audit==2.10.1"
+            PYTHONPATH=/tmp/pip-audit python -m pip_audit \
+              --path /usr/local/lib/python3.13/site-packages \
+              --strict
+          '
+
       - name: Run unit tests
         run: docker compose --profile tests run --rm --no-deps playwright python -m pytest -q -p no:cacheprovider tests/unit
 
