@@ -149,15 +149,16 @@ estar na `master` para ativar esse fluxo.
 
 Antes da inferência, uma etapa busca os patches pela API do GitHub e executa
 Gitleaks `8.30.0`, com binário e checksum fixados. Arquivos `.env`, CSVs, fixtures,
-anexos e nomes sensíveis são excluídos; a entrada do agente contém no máximo
-20 arquivos e 3 mil caracteres de patches completos. A saída do modelo é limitada a
-1.024 tokens. O Pi pode fazer uma repetição para falha transitória, com atraso inicial
-de 2 segundos e máximo de 15 segundos; retries do provedor ficam desativados. Arquivos
-que não couberem são omitidos por inteiro, e a revisão informa
-quando a cobertura é parcial; esse limite reduz o tamanho das requisições, mas não é uma
-garantia matemática de tokens porque a tokenização e o contexto interno variam.
+anexos e nomes sensíveis são excluídos. Depois da verificação, o patch preparado é
+acrescentado ao prompt inicial e Bash fica desativado, evitando uma chamada separada
+para leitura do patch. O Pi pode fazer uma repetição para falha transitória, com atraso
+inicial de 2 segundos e máximo de 15 segundos; retries do provedor ficam desativados.
+O limite é de 20 arquivos e 3 mil caracteres de patch; arquivos omitidos inteiros são
+indicados como cobertura parcial. A saída está limitada a 512 tokens e o workflow a
+dois turnos. Isso reduz contexto e orçamento de saída, mas não garante que cada
+requisição caiba nos 8.000 TPM: tokenização, resposta e contexto do agente variam.
 Suspeita de segredo, falha do detector ou mudança do PR durante a preparação
-interrompem a revisão inteira, antes do envio dos patches.
+interrompem a revisão antes do envio dos patches.
 Essa verificação não garante identificar todo segredo ou dado pessoal.
 
 O agente tem permissões de leitura e rede limitada pela configuração do `gh-aw`.
