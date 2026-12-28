@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from app.modules.clients import ClientValidationSummary
+from app.modules.clients.schemas.validation_summary import ClientValidationSummary
 
 
 class ValidationResult(BaseModel):

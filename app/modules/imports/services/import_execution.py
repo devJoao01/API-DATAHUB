@@ -11,7 +11,8 @@ from uuid import UUID, uuid4
 from sqlalchemy.exc import DBAPIError
 
 from app.database import Database, create_database
-from app.modules.clients import ClientService, ClientValidationSummary
+from app.modules.clients import ClientService
+from app.modules.clients.schemas.validation_summary import ClientValidationSummary
 from app.modules.imports.constants import DEFAULT_IMPORT_CHUNK_SIZE, RULES_VERSION
 from app.modules.imports.models.import_attempt import ImportAttempt
 from app.modules.imports.repositories.import_records import (

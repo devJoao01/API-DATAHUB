@@ -1,5 +1,5 @@
 from app.database import create_database
-from app.modules.clients import ClientValidationSummary
+from app.modules.clients.schemas.validation_summary import ClientValidationSummary
 from app.modules.imports.repositories.validation_results import (
     ValidationResultRepository,
 )

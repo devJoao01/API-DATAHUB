@@ -2,7 +2,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
-from app.modules.clients import ClientValidationSummary
+from app.modules.clients.schemas.validation_summary import ClientValidationSummary
 from app.modules.imports.models.validation_result import ValidationResultRecord
 
 

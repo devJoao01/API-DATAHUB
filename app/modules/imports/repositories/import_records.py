@@ -5,7 +5,7 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.modules.clients import ClientValidationSummary
+from app.modules.clients.schemas.validation_summary import ClientValidationSummary
 from app.modules.imports.constants import RULES_VERSION
 from app.modules.imports.models.records import ImportExecution
 from app.modules.imports.models.validation_result import ValidationResultRecord
