@@ -254,6 +254,11 @@ Cada linha preparada tem `missing_fields` com os campos incompletos. A tabela de
 clientes armazena essa lista para apoiar relatórios de qualidade no BI.
 A lista permite filtrar clientes com dados faltantes no BI. O dashboard ainda não está implementado.
 
+O Pandera verifica o contrato interno do DataFrame normalizado (colunas, ordem e
+tipos string), sem coerção nem decisão adicional de rejeição. E-mails são validados
+com Pydantic `EmailStr` e normalizados; valores inválidos viram campo ausente conforme
+a política acima. A validação verifica formato, não existência ou entrega da caixa.
+
 Use `make collect` novamente para gerar um resultado com a nova política.
 Relatórios antigos não são recalculados e recebem contagens de qualidade zeradas por
 compatibilidade, sem indicar que seus dados estavam completos.
@@ -320,7 +325,8 @@ um arquivo já concluído retorna o resultado anterior, sem recriar suas pendên
 
 A importação comum reutiliza o resultado concluído mais recente do mesmo conteúdo.
 `--reprocess` gera nova execução com `generation`, `reprocess_of` e `rules_version`.
-As regras atuais são registradas como `clients-v2`; execuções antigas permanecem v1.
+Novas execuções usam `clients-v3` como versão padrão das regras; a versão efetivamente
+usada fica registrada em cada execução, e registros históricos mantêm a versão original.
 O arquivo original precisa continuar disponível para reprocessar toda a carga.
 
 No reprocessamento forçado, desconexões com confirmação incerta não são repetidas

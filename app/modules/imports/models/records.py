@@ -13,6 +13,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.modules.imports.constants import RULES_VERSION
 
 
 class ImportExecution(Base):
@@ -37,7 +38,7 @@ class ImportExecution(Base):
     source_name: Mapped[str] = mapped_column(Text)
     content_sha256: Mapped[str] = mapped_column(Text)
     generation: Mapped[int] = mapped_column(Integer, server_default="0")
-    rules_version: Mapped[str] = mapped_column(Text, server_default="clients-v1")
+    rules_version: Mapped[str] = mapped_column(Text, server_default=RULES_VERSION)
     reprocess_of: Mapped[UUID | None] = mapped_column(ForeignKey("import_records.id", name="fk_import_reprocess"))
     status: Mapped[str] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.imports.constants import RULES_VERSION
+
 
 class ImportRecord(BaseModel):
     """Import tracking snapshot; counts represent committed rows and rejected rows."""
@@ -13,7 +15,7 @@ class ImportRecord(BaseModel):
     source_name: str = Field(min_length=1, pattern=r"\S")
     content_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     generation: int = Field(default=0, ge=0)
-    rules_version: str = Field(default="clients-v1", min_length=1)
+    rules_version: str = Field(default=RULES_VERSION, min_length=1)
     reprocess_of: UUID | None = None
     status: Literal["PENDING", "PROCESSING", "COMPLETED", "PARTIAL", "FAILED"]
     started_at: AwareDatetime
